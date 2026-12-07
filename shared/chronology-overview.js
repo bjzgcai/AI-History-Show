@@ -78,6 +78,9 @@
     const CHRONOLOGY_DRAG_THRESHOLD = 8;
     const CHRONOLOGY_DRAG_INTENT_RATIO = 1.2;
     const CHRONOLOGY_CLICK_SUPPRESS_MS = 320;
+    const MOBILE_PORTRAIT_QUERY = '(max-width: 700px) and (orientation: portrait)';
+    const MOBILE_LANDSCAPE_QUERY = '(max-width: 1024px) and (max-height: 500px) and (orientation: landscape)';
+    const PORTRAIT_RETURN_SETTLE_MS = 100;
 
     function getSortYear(milestone) {
         const value = milestone && milestone.year != null ? milestone.year : milestone;
@@ -505,6 +508,7 @@
         const width = root.clientWidth || viewportWidth;
         const height = root.clientHeight || viewportHeight;
         const responsive = viewportWidth <= VIEWPORT_BREAKPOINTS.responsiveWidth;
+        const compact = viewportWidth <= VIEWPORT_BREAKPOINTS.compactWidth;
         const landscape = viewportWidth > viewportHeight;
         const narrowLandscape = viewportWidth <= VIEWPORT_BREAKPOINTS.shortLandscapeWidth && landscape;
         const shortLandscape = narrowLandscape && viewportHeight <= VIEWPORT_BREAKPOINTS.shortLandscapeHeight;
@@ -513,7 +517,7 @@
             ? 'shortLandscape'
             : mediumLandscape
               ? 'mediumLandscape'
-              : viewportWidth <= VIEWPORT_BREAKPOINTS.compactWidth
+              : compact
                 ? 'compact'
                 : 'default';
         const chromeHeight = shortLandscape
@@ -523,6 +527,7 @@
               : OVERVIEW_CHROME_HEIGHT.default;
         return {
             width,
+            responsive,
             compact: mode !== 'default',
             mode,
             timelineHeight: Math.max(0, height - chromeHeight)
@@ -794,7 +799,15 @@
         let state = { storylineId: 'all', scrollLeft: 0 };
         let imageObserver = null;
         let resizeTimer = 0;
+        let mobileView = null;
+        let mobilePosition = null;
+        let mobileScrollFrame = 0;
+        let cancelPortraitReturn = null;
+        let renderedStorylineId = '';
         let suppressedCardClick = { eventId: '', until: 0 };
+        const returnButton = initialConfig.returnButton;
+        const mobilePortrait = globalScope.matchMedia?.(MOBILE_PORTRAIT_QUERY);
+        const mobileLandscape = globalScope.matchMedia?.(MOBILE_LANDSCAPE_QUERY);
         const overflowTooltipController = createOverflowTooltipController(root, globalScope);
 
         const localize = (value) => {
@@ -803,6 +816,7 @@
         };
 
         function labels() {
+            const english = config.locale === 'en';
             return {
                 title: 'AI History',
                 all: 'All',
@@ -810,6 +824,10 @@
                 noResults: 'No matching events',
                 openEvent: 'Open event',
                 storylines: 'Storylines',
+                exhibitionTitle: english ? 'AI History Exhibition' : 'AI 历史展览',
+                storylineHeading: english ? 'Storylines' : '故事线',
+                timelineHeading: english ? 'Timeline' : '时间轴',
+                returnToStorylines: english ? 'Back to storylines' : '回到故事线',
                 ...config.labels
             };
         }
@@ -833,6 +851,165 @@
 
         function isActive() {
             return typeof config.isActive !== 'function' || config.isActive();
+        }
+
+        function getMobileMode() {
+            if (mobilePortrait?.matches) return 'portrait';
+            if (mobileLandscape?.matches) return 'landscape';
+            return '';
+        }
+
+        function isMobileViewActive() {
+            return Boolean(mobileView && mobileView.rail.isConnected && isActive());
+        }
+
+        function getMobileLeadingEdge(mode, rail) {
+            if (mode === 'portrait') {
+                return config.header ? Math.max(0, config.header.getBoundingClientRect().bottom) : 0;
+            }
+            const startInset = Number.parseFloat(globalScope.getComputedStyle(rail).scrollPaddingLeft) || 0;
+            return rail.getBoundingClientRect().left + startInset;
+        }
+
+        function getFirstVisibleMobileEvent(events, portrait, edge) {
+            let low = 0;
+            let high = events.length;
+            while (low < high) {
+                const middle = Math.floor((low + high) / 2);
+                const rect = events[middle].lastElementChild.getBoundingClientRect();
+                if ((portrait ? rect.bottom : rect.right) <= edge + 1) low = middle + 1;
+                else high = middle;
+            }
+            return events[low];
+        }
+
+        function capturePosition(preferredEventId = '') {
+            if (!isMobileViewActive()) return null;
+            const { mode, rail, start, events } = mobileView;
+            const portrait = mode === 'portrait';
+            const leadingEdge = getMobileLeadingEdge(mode, rail);
+            const scrollOffset = portrait ? globalScope.scrollY : rail.scrollLeft;
+            const startRect = start.getBoundingClientRect();
+            const startVisible = (portrait ? startRect.bottom : startRect.right) > leadingEdge + 1;
+            const preferred =
+                preferredEventId &&
+                events.find((element) => element.lastElementChild.dataset.eventId === preferredEventId);
+            const event = preferred || (!startVisible && getFirstVisibleMobileEvent(events, portrait, leadingEdge));
+            if (!event) return { storylineId: state.storylineId, mode, canonicalEventId: '', offset: scrollOffset };
+            const rect = event.getBoundingClientRect();
+            return {
+                storylineId: state.storylineId,
+                mode,
+                canonicalEventId: event.lastElementChild.dataset.canonicalEventId,
+                offset: (portrait ? rect.top : rect.left) - leadingEdge
+            };
+        }
+
+        function restorePosition(position) {
+            if (!position || position.storylineId !== state.storylineId || !isMobileViewActive()) return false;
+            const { mode, rail, events } = mobileView;
+            const portrait = mode === 'portrait';
+            const sameMode = mode === position.mode;
+            const offset = sameMode ? position.offset : 0;
+            let target = offset;
+            if (position.canonicalEventId) {
+                const item = events.find(
+                    (element) => element.lastElementChild.dataset.canonicalEventId === position.canonicalEventId
+                );
+                if (!item) return false;
+                const bounds = item.getBoundingClientRect();
+                const edge = getMobileLeadingEdge(mode, rail);
+                target = portrait
+                    ? globalScope.scrollY + bounds.top - edge - offset
+                    : rail.scrollLeft + bounds.left - edge - offset;
+            }
+            if (portrait) globalScope.scrollTo({ top: Math.max(0, target), behavior: 'instant' });
+            else rail.scrollTo({ left: Math.max(0, target), behavior: 'instant' });
+            mobilePosition = capturePosition();
+            syncMobileReturnButton();
+            return true;
+        }
+
+        function syncMobileReturnButton() {
+            if (!returnButton) return;
+            if (!isMobileViewActive()) {
+                returnButton.hidden = true;
+                return;
+            }
+            const { mode, rail, start } = mobileView;
+            const hidden =
+                mode === 'portrait'
+                    ? start.getBoundingClientRect().bottom > getMobileLeadingEdge(mode, rail)
+                    : rail.scrollLeft <= 8;
+            if (returnButton.hidden !== hidden) returnButton.hidden = hidden;
+        }
+
+        function handleMobileScroll() {
+            if (!isMobileViewActive() || getMobileMode() !== mobileView.mode || mobileScrollFrame) return;
+            mobileScrollFrame = globalScope.requestAnimationFrame(() => {
+                mobileScrollFrame = 0;
+                if (!isMobileViewActive() || getMobileMode() !== mobileView.mode) return;
+                mobilePosition = capturePosition();
+                syncMobileReturnButton();
+            });
+        }
+
+        function returnToPortraitStart() {
+            if (cancelPortraitReturn) cancelPortraitReturn();
+            const controller = new globalScope.AbortController();
+            const { signal } = controller;
+            let settleTimer;
+
+            cancelPortraitReturn = () => {
+                globalScope.clearTimeout(settleTimer);
+                controller.abort();
+                cancelPortraitReturn = null;
+            };
+            const settle = () => {
+                cancelPortraitReturn();
+                if (isMobileViewActive() && getMobileMode() === 'portrait' && globalScope.scrollY > 0) {
+                    globalScope.scrollTo({ top: 0, behavior: 'instant' });
+                }
+            };
+            const waitForQuietScroll = () => {
+                globalScope.clearTimeout(settleTimer);
+                settleTimer = globalScope.setTimeout(settle, PORTRAIT_RETURN_SETTLE_MS);
+            };
+
+            // A compositor scroll can land just after the initial jump ends.
+            root.ownerDocument.addEventListener(
+                'scrollend',
+                () => {
+                    if (globalScope.scrollY > 0) settle();
+                },
+                { signal }
+            );
+            globalScope.addEventListener('scroll', waitForQuietScroll, { passive: true, signal });
+            for (const type of ['pointerdown', 'wheel', 'keydown']) {
+                globalScope.addEventListener(type, cancelPortraitReturn, { capture: true, passive: true, signal });
+            }
+            globalScope.scrollTo({ top: 0, behavior: 'instant' });
+            waitForQuietScroll();
+        }
+
+        function returnToStorylines() {
+            if (!isMobileViewActive()) return;
+            if (mobileView.mode === 'landscape') {
+                // The old rail can still receive native momentum after a programmatic scroll.
+                const oldRail = mobileView.rail;
+                const rail = oldRail.cloneNode(false);
+                rail.append(...oldRail.childNodes);
+                oldRail.replaceWith(rail);
+                mobileView.rail = rail;
+                if (imageObserver) imageObserver.disconnect();
+                bindScroller(rail, null);
+                observeImages(rail);
+                mobilePosition = capturePosition();
+                syncMobileReturnButton();
+            } else {
+                returnToPortraitStart();
+            }
+            mobileView.start.querySelector('.chrono-mobile-filter-title').focus({ preventScroll: true });
         }
 
         function getMembershipDetails(milestone, summaryById) {
@@ -871,11 +1048,14 @@
             const multiStoryline = state.storylineId === 'all' && memberships.length > 1;
             const membershipNames = memberships.map((membership) => membership.name).join(', ');
             const accentColor = multiStoryline ? ALL_EVENTS_COLOR : summary.color;
+            const placement = layout
+                ? `left:${card.x}px;top:${card.y}px;width:${layout.cardWidth}px;height:${layout.cardHeight}px;`
+                : '';
             const accessibleLabel = `${text.openEvent}: ${title}${membershipNames ? `; ${text.storylines}: ${membershipNames}` : ''}`;
             return `
                 <button class="chrono-event-card${multiStoryline ? ' is-multi-storyline' : ''}${selected ? ' is-selected' : ''}" type="button"
                     data-event-id="${escapeHtml(milestone.id)}" data-canonical-event-id="${escapeHtml(getCanonicalEventId(milestone))}" data-storyline-id="${escapeHtml(storylineId)}"
-                    style="left:${card.x}px;top:${card.y}px;width:${layout.cardWidth}px;height:${layout.cardHeight}px;--story-color:${accentColor}"
+                    style="${placement}--story-color:${accentColor}"
                     aria-label="${escapeHtml(accessibleLabel)}">
                     <span class="chrono-card-strip" aria-hidden="true">
                         ${memberships.map((membership) => `<i style="background:${escapeHtml(membership.color)}"></i>`).join('')}
@@ -930,10 +1110,100 @@
             return `${axis}${connectors}${nodes}`;
         }
 
-        function render() {
+        function renderStorylineFilter(filter, summaries, mobile = false) {
+            const selected = state.storylineId === filter.id;
+            const all = filter.id === 'all';
+            return `
+                <button class="chrono-storyline-segment${all ? ' is-all' : ''}${selected ? ' is-active' : ''}" type="button"
+                    data-filter-id="${escapeHtml(filter.id)}" style="--story-color:${filter.color}" aria-pressed="${selected}"
+                    aria-label="${escapeHtml([filter.name, filter.subtitle].filter(Boolean).join(': '))}">
+                    ${
+                        all
+                            ? `<span class="chrono-storyline-all-mark" aria-hidden="true">${summaries.map((summary) => `<i style="background:${summary.color}"></i>`).join('')}</span>`
+                            : '<span class="chrono-storyline-dot" aria-hidden="true"></span>'
+                    }
+                    <span class="chrono-storyline-copy">
+                        <span class="chrono-storyline-title-row">
+                            <strong data-overflow-title="${escapeHtml(filter.name)}">${escapeHtml(filter.name)}</strong>
+                            ${
+                                all
+                                    ? `<span class="chrono-storyline-metrics"><span>${filter.count}</span></span>`
+                                    : !mobile
+                                      ? `<span class="chrono-storyline-metrics"><span>${formatDisplayYearMarkup(filter.minYear, config.locale)}${filter.maxYear && filter.maxYear !== filter.minYear ? `–${formatDisplayYearMarkup(filter.maxYear, config.locale)}` : ''}</span><span>${filter.count}</span></span>`
+                                      : ''
+                            }
+                        </span>
+                        ${!mobile && filter.subtitle ? `<span class="chrono-storyline-subtitle" data-overflow-title="${escapeHtml(filter.subtitle)}">${escapeHtml(filter.subtitle)}</span>` : ''}
+                    </span>
+                </button>
+            `;
+        }
+
+        function renderMobile(mode, visibleMilestones, filters, summaries, summaryById, text) {
+            const sequence = config.preserveSourceOrder
+                ? [...visibleMilestones].sort((left, right) => Number(left.order || 0) - Number(right.order || 0))
+                : visibleMilestones
+                      .filter((milestone) => Number.isFinite(getSortYear(milestone)))
+                      .sort((left, right) => compareMilestones(left, right, localize));
+            const landscape = mode === 'landscape';
+            root.innerHTML = `
+                <section class="chronology-overview chrono-mobile is-mobile-${mode}" aria-label="${escapeHtml(text.title)}">
+                    <div class="chrono-mobile-rail"${landscape ? ` role="region" tabindex="0" aria-label="${escapeHtml(text.timelineLabel || text.title)}"` : ''}>
+                        <section class="chrono-mobile-start">
+                            <h1 class="chrono-mobile-title">${escapeHtml(text.exhibitionTitle)}</h1>
+                            <div class="chrono-mobile-filter-heading">
+                                <h2 class="chrono-mobile-filter-title" tabindex="-1">${escapeHtml(text.storylineHeading)}</h2>
+                                ${renderStorylineFilter(filters[0], summaries, true)}
+                            </div>
+                            <div class="chrono-storyline-strip" aria-label="${escapeHtml(text.storylineFilter || 'Storyline filter')}">
+                                ${filters
+                                    .slice(1)
+                                    .map((filter) => renderStorylineFilter(filter, summaries, true))
+                                    .join('')}
+                            </div>
+                        </section>
+                        <section class="chrono-mobile-timeline">
+                            <h2 class="chrono-mobile-timeline-title">${escapeHtml(text.timelineHeading)}</h2>
+                            <ol class="chrono-mobile-events">
+                                ${sequence
+                                    .map(
+                                        (milestone) => `
+                                    <li class="chrono-mobile-event">
+                                        <span class="chrono-mobile-year">${formatDisplayYearMarkup(milestone.year, config.locale)}</span>
+                                        ${renderCard({ milestone }, summaryById, null, text)}
+                                    </li>
+                                `
+                                    )
+                                    .join('')}
+                            </ol>
+                            ${sequence.length ? '' : `<div class="chrono-empty">${escapeHtml(text.noResults)}</div>`}
+                        </section>
+                    </div>
+                </section>
+            `;
+            const rail = root.querySelector('.chrono-mobile-rail');
+            mobileView = {
+                mode,
+                rail,
+                start: rail.querySelector('.chrono-mobile-start'),
+                events: Array.from(rail.querySelectorAll('.chrono-mobile-event'))
+            };
+            if (returnButton) returnButton.textContent = text.returnToStorylines;
+            if (landscape) bindScroller(rail, null);
+            observeImages(landscape ? rail : null);
+            overflowTooltipController.sync();
+        }
+
+        function render(options = {}) {
             if (!isActive()) return;
             const oldScroller = root.querySelector('.chrono-scroll');
-            if (oldScroller) state.scrollLeft = oldScroller.scrollLeft;
+            const sameStoryline = renderedStorylineId === state.storylineId;
+            const mobileMode = getMobileMode();
+            let position = null;
+            if (sameStoryline && !options.resetPosition && isMobileViewActive()) {
+                position = mobileMode === mobileView.mode ? capturePosition() : mobilePosition;
+            }
+            if (oldScroller && sameStoryline && !options.resetPosition) state.scrollLeft = oldScroller.scrollLeft;
             if (imageObserver) imageObserver.disconnect();
 
             let visibleMilestones = getVisibleMilestones();
@@ -943,15 +1213,6 @@
                 visibleMilestones = getVisibleMilestones();
             }
             const summaryById = new Map(summaries.map((summary) => [summary.id, summary]));
-            const viewport = getOverviewViewport(root, globalScope);
-            const layout = buildTimelineLayout(visibleMilestones, {
-                mode: viewport.mode,
-                viewportWidth: viewport.width,
-                viewportHeight: viewport.timelineHeight,
-                localize,
-                preserveSourceOrder: Boolean(config.preserveSourceOrder),
-                sequenceLabel: config.sequenceLabel
-            });
             const text = labels();
             const filters = [
                 {
@@ -963,43 +1224,48 @@
                 },
                 ...summaries
             ];
+            renderedStorylineId = state.storylineId;
 
+            if (mobileMode) {
+                renderMobile(mobileMode, visibleMilestones, filters, summaries, summaryById, text);
+                if (!restorePosition(position)) {
+                    if (options.resetPosition && mobileMode === 'portrait') {
+                        globalScope.scrollTo({ top: 0, behavior: 'instant' });
+                    }
+                    mobilePosition = capturePosition();
+                    syncMobileReturnButton();
+                }
+                return;
+            }
+
+            mobileView = null;
+            mobilePosition = null;
+            syncMobileReturnButton();
             root.innerHTML = `
                 <section class="chronology-overview" aria-label="${escapeHtml(text.title)}">
                     <div class="chrono-storyline-strip" aria-label="${escapeHtml(text.storylineFilter || 'Storyline filter')}">
-                        ${filters
-                            .map(
-                                (filter) => `
-                            <button class="chrono-storyline-segment${filter.id === 'all' ? ' is-all' : ''}${state.storylineId === filter.id ? ' is-active' : ''}" type="button"
-                                data-filter-id="${escapeHtml(filter.id)}" style="--story-color:${filter.color}" aria-pressed="${state.storylineId === filter.id ? 'true' : 'false'}"
-                                aria-label="${escapeHtml([filter.name, filter.subtitle].filter(Boolean).join(': '))}">
-                                ${
-                                    filter.id === 'all'
-                                        ? `<span class="chrono-storyline-all-mark" aria-hidden="true">${summaries.map((summary) => `<i style="background:${summary.color}"></i>`).join('')}</span>`
-                                        : '<span class="chrono-storyline-dot" aria-hidden="true"></span>'
-                                }
-                                <span class="chrono-storyline-copy">
-                                    <span class="chrono-storyline-title-row">
-                                        <strong data-overflow-title="${escapeHtml(filter.name)}">${escapeHtml(filter.name)}</strong>
-                                        <span class="chrono-storyline-metrics">
-                                            ${
-                                                filter.id === 'all'
-                                                    ? `<span>${filter.count}</span>`
-                                                    : `<span>${formatDisplayYearMarkup(filter.minYear, config.locale)}${filter.maxYear && filter.maxYear !== filter.minYear ? `–${formatDisplayYearMarkup(filter.maxYear, config.locale)}` : ''}</span><span>${filter.count}</span>`
-                                            }
-                                        </span>
-                                    </span>
-                                    ${filter.subtitle ? `<span class="chrono-storyline-subtitle" data-overflow-title="${escapeHtml(filter.subtitle)}">${escapeHtml(filter.subtitle)}</span>` : ''}
-                                </span>
-                            </button>
-                        `
-                            )
-                            .join('')}
+                        ${filters.map((filter) => renderStorylineFilter(filter, summaries)).join('')}
                     </div>
-                    <div class="chrono-canvas">
-                        ${
-                            visibleMilestones.length
-                                ? `
+                    <div class="chrono-canvas"></div>
+                    <div class="chrono-density"></div>
+                </section>
+            `;
+
+            const canvas = root.querySelector('.chrono-canvas');
+            const viewport = getOverviewViewport(root, globalScope);
+            // Measure after rendering the filters so wrapped translations have their full space.
+            const timelineHeight = viewport.responsive ? canvas.clientHeight : viewport.timelineHeight;
+            const layout = buildTimelineLayout(visibleMilestones, {
+                mode: viewport.mode,
+                viewportWidth: viewport.width,
+                viewportHeight: timelineHeight,
+                localize,
+                preserveSourceOrder: Boolean(config.preserveSourceOrder),
+                sequenceLabel: config.sequenceLabel
+            });
+
+            canvas.innerHTML = visibleMilestones.length
+                ? `
                             <div class="chrono-scroll" tabindex="0" aria-label="${escapeHtml(text.timelineLabel || text.title)}">
                                 <div class="chrono-inner" style="width:${layout.width}px;height:${layout.height}px;--chrono-card-width:${layout.cardWidth}px;--chrono-card-height:${layout.cardHeight}px">
                                     <svg class="chrono-axis" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" aria-hidden="true">${renderSvg(layout, summaryById)}</svg>
@@ -1011,10 +1277,8 @@
                                 </div>
                             </div>
                         `
-                                : `<div class="chrono-empty">${escapeHtml(text.noResults)}</div>`
-                        }
-                    </div>
-                    <div class="chrono-density">
+                : `<div class="chrono-empty">${escapeHtml(text.noResults)}</div>`;
+            root.querySelector('.chrono-density').innerHTML = `
                         <span class="chrono-density-label">${renderStackedLabel(text.eventDensity)}</span>
                         <div class="chrono-density-legend">
                             ${summaries
@@ -1036,8 +1300,6 @@
                                 </div>`
                                 : ''
                         }
-                    </div>
-                </section>
             `;
 
             overflowTooltipController.sync();
@@ -1051,7 +1313,12 @@
                 bindDensityNavigator(scroller, layout);
                 observeImages(scroller);
             }
-            bindControls();
+            const fonts = root.ownerDocument.fonts;
+            if (viewport.responsive && fonts?.status === 'loading') {
+                fonts.ready.then(() => {
+                    if (canvas.isConnected && isActive() && canvas.clientHeight !== timelineHeight) render();
+                });
+            }
         }
 
         function observeImages(scroller) {
@@ -1059,8 +1326,9 @@
             if (!images.length) return;
 
             const loadImage = (image) => {
-                const media = image.closest('.chrono-card-media.is-portrait');
                 const imageUrl = image.dataset.src;
+                if (!imageUrl) return;
+                const media = image.closest('.chrono-card-media.is-portrait');
                 const fullSrc = image.dataset.fullSrc || imageUrl;
                 const loader = getImageLoader();
                 if (loader && typeof loader.attachPreviewFallback === 'function' && fullSrc !== imageUrl) {
@@ -1152,7 +1420,7 @@
                     event.clientX,
                     dragState.scale
                 );
-                state.scrollLeft = scroller.scrollLeft;
+                if (layout) state.scrollLeft = scroller.scrollLeft;
                 if (event.cancelable) event.preventDefault();
             });
             function release(event) {
@@ -1165,7 +1433,7 @@
                 }
                 dragState = null;
                 scroller.classList.remove('is-dragging');
-                state.scrollLeft = scroller.scrollLeft;
+                if (layout) state.scrollLeft = scroller.scrollLeft;
             }
             scroller.addEventListener('pointerup', release);
             scroller.addEventListener('pointercancel', release);
@@ -1176,7 +1444,7 @@
                 (event) => {
                     if (event.ctrlKey) return;
                     const delta = getChronologyWheelDelta(event, scroller, {
-                        convertVertical: globalScope.innerWidth > VIEWPORT_BREAKPOINTS.responsiveWidth
+                        convertVertical: !layout || globalScope.innerWidth > VIEWPORT_BREAKPOINTS.responsiveWidth
                     });
                     if (!delta) return;
                     const nextScrollLeft = getChronologyScrollTarget(
@@ -1194,8 +1462,12 @@
             scroller.addEventListener(
                 'scroll',
                 () => {
-                    state.scrollLeft = scroller.scrollLeft;
-                    syncDensityNavigator(scroller, layout);
+                    if (layout) {
+                        state.scrollLeft = scroller.scrollLeft;
+                        syncDensityNavigator(scroller, layout);
+                    } else {
+                        handleMobileScroll();
+                    }
                 },
                 { passive: true }
             );
@@ -1254,30 +1526,27 @@
             syncDensityNavigator(scroller, layout);
         }
 
-        function bindControls() {
-            root.querySelectorAll('[data-filter-id]').forEach((button) => {
-                button.addEventListener('click', () => {
-                    state.storylineId = button.dataset.filterId || 'all';
-                    state.scrollLeft = 0;
-                    if (typeof config.onFilterChange === 'function') config.onFilterChange(state.storylineId);
-                    render();
-                });
-            });
-            root.querySelectorAll('.chrono-event-card').forEach((button) => {
-                button.addEventListener('click', (event) => {
-                    if (
-                        button.dataset.eventId === suppressedCardClick.eventId &&
-                        Date.now() < suppressedCardClick.until
-                    ) {
-                        suppressedCardClick = { eventId: '', until: 0 };
-                        event.preventDefault();
-                        return;
-                    }
-                    if (typeof config.onOpenMilestone === 'function') {
-                        config.onOpenMilestone(button.dataset.eventId || '');
-                    }
-                });
-            });
+        function handleControlClick(event) {
+            const button = event.target.closest?.('button[data-filter-id], button.chrono-event-card');
+            if (!button || !isActive()) return;
+            if (button.hasAttribute('data-filter-id')) {
+                state.storylineId = button.dataset.filterId || 'all';
+                state.scrollLeft = 0;
+                if (typeof config.onFilterChange === 'function') config.onFilterChange(state.storylineId);
+                render({ resetPosition: true });
+                if (isMobileViewActive()) {
+                    root.querySelector('[data-filter-id][aria-pressed="true"]')?.focus({ preventScroll: true });
+                }
+                return;
+            }
+            if (button.dataset.eventId === suppressedCardClick.eventId && Date.now() < suppressedCardClick.until) {
+                suppressedCardClick = { eventId: '', until: 0 };
+                event.preventDefault();
+                return;
+            }
+            if (typeof config.onOpenMilestone === 'function') {
+                config.onOpenMilestone(button.dataset.eventId || '');
+            }
         }
 
         function update(nextConfig = {}) {
@@ -1294,11 +1563,15 @@
         }
 
         function setState(nextState = {}) {
+            if (typeof nextState.storylineId === 'string' && nextState.storylineId !== state.storylineId) {
+                state.scrollLeft = 0;
+                mobilePosition = null;
+            }
             state = { ...state, ...nextState };
         }
 
         function scroll(direction) {
-            const scroller = root.querySelector('.chrono-scroll');
+            const scroller = mobileView?.mode === 'landscape' ? mobileView.rail : root.querySelector('.chrono-scroll');
             if (!scroller) return;
             const delta = Math.max(360, scroller.clientWidth * 0.72);
             scroller.scrollBy({ left: direction === 'prev' ? -delta : delta, behavior: 'smooth' });
@@ -1308,25 +1581,38 @@
             overflowTooltipController.hide();
             globalScope.clearTimeout(resizeTimer);
             resizeTimer = globalScope.setTimeout(() => {
-                if (isActive()) render();
+                if (!isActive()) return;
+                if (isMobileViewActive() && getMobileMode() === mobileView.mode) handleMobileScroll();
+                else render();
             }, 120);
         }
 
         function destroy() {
             if (imageObserver) imageObserver.disconnect();
             globalScope.clearTimeout(resizeTimer);
+            if (mobileScrollFrame) globalScope.cancelAnimationFrame(mobileScrollFrame);
+            if (cancelPortraitReturn) cancelPortraitReturn();
             overflowTooltipController.destroy();
             if (globalScope && typeof globalScope.removeEventListener === 'function') {
                 globalScope.removeEventListener('resize', handleResize);
+                globalScope.removeEventListener('scroll', handleMobileScroll);
             }
+            if (returnButton) {
+                returnButton.removeEventListener('click', returnToStorylines);
+                returnButton.hidden = true;
+            }
+            root.removeEventListener('click', handleControlClick);
             root.replaceChildren();
         }
 
         if (globalScope && typeof globalScope.addEventListener === 'function') {
             globalScope.addEventListener('resize', handleResize);
+            globalScope.addEventListener('scroll', handleMobileScroll, { passive: true });
         }
+        if (returnButton) returnButton.addEventListener('click', returnToStorylines);
+        root.addEventListener('click', handleControlClick);
 
-        return { update, render, getState, setState, scroll, destroy };
+        return { update, render, getState, setState, scroll, capturePosition, restorePosition, destroy };
     }
 
     const api = {

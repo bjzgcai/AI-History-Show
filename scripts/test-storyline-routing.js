@@ -431,8 +431,8 @@ assert.match(
 );
 assert.match(
     indexHtml,
-    /\.single-stage\.is-ui-browser\.is-ui-detail \.storyline-trigger\s*\{[\s\S]*?display:\s*none[\s\S]*?\.single-stage\.is-ui-browser\.is-ui-detail \.storyline-context\s*\{[\s\S]*?display:\s*flex/,
-    'the detail view should replace the storyline selector with a static storyline label'
+    /\.single-stage\.is-ui-browser\.is-ui-detail \.storyline-trigger(?:\s*,[^{}]+)?\s*\{[^}]*display:\s*none[\s\S]*?\.single-stage\.is-ui-browser\.is-ui-detail \.storyline-context\s*\{[^}]*display:\s*flex/,
+    'the detail view should hide the storyline selector and show the storyline link'
 );
 assert.match(
     chronologySource,

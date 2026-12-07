@@ -671,8 +671,8 @@
     }
 
     .chronology-overview {
-        --chrono-storyline-height: 66px;
         --chrono-density-height: 60px;
+        grid-template-rows: auto minmax(0, 1fr) var(--chrono-density-height);
     }
 
     .single-stage.is-ui-browser:not(.is-ui-detail) .topbar-actions {
@@ -682,33 +682,42 @@
         justify-content: end;
     }
 
-    .chrono-storyline-segment {
-        min-height: 44px;
+    :where(.chronology-overview:not(.chrono-mobile)) .chrono-storyline-segment {
+        min-height: var(--touch-target);
         gap: 6px;
-        min-width: 238px;
-        padding: 7px 12px;
-        scroll-snap-align: start;
+        min-width: 0;
+        padding: 6px 8px;
     }
 
-    .chrono-storyline-segment.is-all {
-        min-width: 102px;
+    :where(.chronology-overview:not(.chrono-mobile)) .chrono-storyline-segment.is-all {
+        min-width: 0;
     }
 
-    .chrono-storyline-strip {
-        scroll-snap-type: x proximity;
-        overscroll-behavior-x: contain;
+    :where(.chronology-overview:not(.chrono-mobile)) .chrono-storyline-strip {
+        height: auto;
+        display: grid;
+        grid-template-columns: minmax(74px, auto) repeat(4, minmax(0, 1fr));
+        overflow: visible;
     }
 
-    .chrono-storyline-segment strong {
+    :where(.chronology-overview:not(.chrono-mobile)) .chrono-storyline-segment strong {
         font-size: 12.5px;
+        overflow-wrap: anywhere;
+        overflow: visible;
+        white-space: normal;
     }
 
-    .chrono-storyline-metrics {
+    :where(.chronology-overview:not(.chrono-mobile)) .chrono-storyline-segment.is-all .chrono-storyline-all-mark {
+        width: 16px;
+    }
+
+    :where(.chronology-overview:not(.chrono-mobile)) .chrono-storyline-segment.is-all .chrono-storyline-metrics {
         font-size: 10px;
     }
 
-    .chrono-storyline-subtitle {
-        font-size: 10px;
+    :where(.chronology-overview:not(.chrono-mobile)) .chrono-storyline-segment:not(.is-all) .chrono-storyline-metrics,
+    :where(.chronology-overview:not(.chrono-mobile)) .chrono-storyline-subtitle {
+        display: none;
     }
 
     .chrono-density {
@@ -736,7 +745,34 @@
     }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 700px) and (min-height: 501px) and (orientation: landscape) {
+    .single-stage.is-ui-browser:not(.is-ui-detail) {
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) .stage-grid {
+        min-height: 830px;
+    }
+
+    .chrono-storyline-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .chrono-storyline-segment {
+        border-bottom: 1px solid rgba(244, 239, 229, 0.06);
+        padding-block: 4px;
+    }
+
+    .chrono-storyline-segment.is-all {
+        grid-column: 1 / -1;
+    }
+
+    .chrono-storyline-segment.is-all .chrono-storyline-title-row {
+        justify-content: flex-start;
+    }
+
     .chrono-card-copy {
         gap: 2px;
         padding: 5px 10px 5px 12px;
@@ -756,7 +792,7 @@
     }
 }
 
-@media (max-width: 700px) and (max-height: 760px) {
+@media (min-height: 601px) and (max-height: 700px) and (min-width: 701px) and (max-width: 932px) and (orientation: landscape) {
     .single-stage.is-ui-browser:not(.is-ui-detail) {
         height: auto;
         min-height: 100dvh;
@@ -764,12 +800,11 @@
     }
 
     .single-stage.is-ui-browser:not(.is-ui-detail) .stage-grid {
-        height: 700px;
-        min-height: 700px;
+        min-height: 590px;
     }
 }
 
-@media (min-height: 601px) and (max-height: 700px) and (max-width: 932px) and (orientation: landscape) {
+@media (min-width: 701px) and (max-width: 932px) and (min-height: 501px) and (max-height: 600px) and (orientation: landscape) {
     .single-stage.is-ui-browser:not(.is-ui-detail) {
         height: auto;
         min-height: 100dvh;
@@ -777,39 +812,12 @@
     }
 
     .single-stage.is-ui-browser:not(.is-ui-detail) .stage-grid {
-        min-height: 560px;
-    }
-}
-
-@media (max-width: 932px) and (max-height: 600px) and (orientation: landscape) {
-    .single-stage.is-ui-browser:not(.is-ui-detail) {
-        height: auto;
-        min-height: 100dvh;
-        overflow: visible;
-    }
-
-    .single-stage.is-ui-browser:not(.is-ui-detail) .stage-grid {
-        height: 520px;
-        min-height: 520px;
+        height: 565px;
+        min-height: 565px;
     }
 
     .chronology-overview {
-        --chrono-storyline-height: 58px;
         --chrono-density-height: 44px;
-    }
-
-    .chrono-storyline-segment {
-        min-height: 44px;
-        min-width: 220px;
-        padding-inline: 10px;
-    }
-
-    .chrono-storyline-copy {
-        gap: 3px;
-    }
-
-    .chrono-storyline-subtitle {
-        font-size: 9.5px;
     }
 
     .chrono-card-copy {
@@ -851,6 +859,717 @@
 
     .chrono-density-cursor {
         height: 32px;
+    }
+}
+
+.chrono-return-button {
+    display: none;
+}
+
+/* Keep the phone layout queries in sync with chronology-overview.js. */
+@media (max-width: 700px) and (orientation: portrait),
+    (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+    .single-stage.is-ui-browser:not(.is-ui-detail) {
+        --chrono-mobile-bg: #131210;
+        --chrono-mobile-panel: #201e1a;
+        --chrono-mobile-line: #39342a;
+        --chrono-mobile-ink: #f1e9db;
+        --chrono-mobile-muted: #b4ab9b;
+        --chrono-mobile-accent: #edac70;
+        --chrono-mobile-axis: #65513b;
+        --chrono-mobile-selected: #31271b;
+        --chrono-mobile-topbar-height: 66px;
+        padding: 0;
+        gap: 0;
+        background: var(--chrono-mobile-bg);
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        min-height: var(--chrono-mobile-topbar-height);
+        padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+        border-bottom-color: var(--chrono-mobile-line);
+        background: var(--chrono-mobile-bg);
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar .brand-lockup {
+        width: min(100%, 254px);
+        padding: 0;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar .brand-image {
+        width: 100%;
+        mix-blend-mode: screen;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar > .topbar-actions {
+        display: flex;
+        align-items: center;
+        justify-self: end;
+        width: auto;
+        gap: 0;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar :is(.topbar-language-toggle, .about-trigger) {
+        width: auto;
+        min-width: var(--touch-target);
+        min-height: var(--touch-target);
+        padding: 0 7px;
+        border: 0;
+        background: transparent;
+        color: var(--chrono-mobile-ink);
+        font-size: 11px;
+        font-weight: 650;
+        white-space: nowrap;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar .about-trigger {
+        position: relative;
+        padding-inline: 9px;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar .about-trigger::before {
+        content: '';
+        position: absolute;
+        top: calc(50% - 6px);
+        left: 0;
+        height: 12px;
+        border-left: 1px solid var(--chrono-mobile-line);
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar :is(.topbar-language-toggle, .about-trigger):focus-visible,
+    .chrono-return-button:focus-visible {
+        outline: 2px solid var(--chrono-mobile-accent);
+        outline-offset: -2px;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) .chrono-return-button:not([hidden]) {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-height: var(--touch-target);
+        padding: 0 10px;
+        border: 1px solid var(--chrono-mobile-axis);
+        border-radius: 5px;
+        background: var(--chrono-mobile-selected);
+        color: var(--chrono-mobile-ink);
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    .chrono-return-button::before {
+        content: '↑';
+        color: var(--chrono-mobile-accent);
+        font-size: 16px;
+    }
+}
+
+.chronology-overview.chrono-mobile {
+    --chrono-media-bg: #252727;
+    display: block;
+    border: 0;
+    background: var(--chrono-mobile-bg);
+    color: var(--chrono-mobile-ink);
+}
+
+.chrono-mobile .chrono-mobile-start,
+.chrono-mobile .chrono-mobile-timeline {
+    min-width: 0;
+}
+
+.chrono-mobile .chrono-mobile-title {
+    margin: 0 0 6px;
+    color: var(--chrono-mobile-ink);
+    font-size: clamp(26px, 8.5vw, 33px);
+    font-weight: 820;
+    line-height: 1.16;
+    letter-spacing: -0.06em;
+    text-wrap: balance;
+}
+
+.chrono-mobile .chrono-mobile-filter-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 47px;
+}
+
+.chrono-mobile .chrono-mobile-filter-title,
+.chrono-mobile .chrono-mobile-timeline-title {
+    margin: 0;
+    color: var(--chrono-mobile-ink);
+    font-size: 12px;
+    font-weight: 730;
+    letter-spacing: 0.08em;
+}
+
+.chrono-mobile .chrono-storyline-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    height: auto;
+    border: 0;
+    overflow: visible;
+}
+
+.chrono-mobile .chrono-storyline-segment {
+    gap: 9px;
+    min-width: 0;
+    min-height: 59px;
+    padding: 7px 9px;
+    border: 1px solid var(--chrono-mobile-line);
+    border-radius: 4px;
+    background: var(--chrono-mobile-panel);
+    color: var(--chrono-mobile-ink);
+    font-family: var(--ui-font);
+    touch-action: manipulation;
+}
+
+.chrono-mobile .chrono-storyline-segment:not(.is-all):hover,
+.chrono-mobile .chrono-storyline-segment:not(.is-all).is-active {
+    border-color: var(--story-color);
+}
+
+.chrono-mobile .chrono-storyline-segment:not(.is-all).is-active {
+    background: color-mix(in srgb, var(--story-color) 14%, var(--chrono-mobile-panel));
+}
+
+.chrono-mobile .chrono-storyline-segment strong {
+    color: inherit;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1.4;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+}
+
+.chrono-mobile .chrono-storyline-dot {
+    width: 5px;
+    height: 16px;
+    border-radius: 1px;
+    box-shadow: none;
+}
+
+.chrono-mobile .chrono-storyline-segment.is-all {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    flex: none;
+    gap: 7px;
+    min-height: var(--touch-target, 44px);
+    padding: 0 9px;
+    border: 0;
+    background: transparent;
+}
+
+.chrono-mobile .chrono-storyline-segment.is-all::before {
+    content: '';
+    position: absolute;
+    inset: 8px 0;
+    z-index: -1;
+    border: 1px solid var(--chrono-mobile-line);
+    border-radius: 4px;
+    background: var(--chrono-mobile-panel);
+}
+
+.chrono-mobile .chrono-storyline-segment.is-all.is-active::before {
+    border-color: var(--chrono-mobile-axis);
+    background: var(--chrono-mobile-selected);
+}
+
+.chrono-mobile .chrono-storyline-segment.is-all .chrono-storyline-all-mark {
+    display: none;
+}
+
+.chrono-mobile .chrono-storyline-segment.is-all.is-active .chrono-storyline-all-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 12px;
+    height: auto;
+    overflow: visible;
+    box-shadow: none;
+}
+
+.chrono-mobile .chrono-storyline-segment.is-all.is-active .chrono-storyline-all-mark::before {
+    content: '✓';
+    color: var(--chrono-mobile-accent);
+    font-size: 11px;
+}
+
+.chrono-mobile .chrono-storyline-all-mark i {
+    display: none;
+}
+
+.chrono-mobile .chrono-storyline-segment.is-all .chrono-storyline-title-row {
+    align-items: center;
+    gap: 7px;
+}
+
+.chrono-mobile .chrono-storyline-segment.is-all .chrono-storyline-metrics {
+    color: var(--chrono-mobile-muted);
+    font: 10px/1 ui-monospace, monospace;
+}
+
+.chrono-mobile .chrono-storyline-segment:focus-visible,
+.chrono-mobile .chrono-mobile-filter-title:focus-visible {
+    outline: 2px solid var(--chrono-mobile-accent);
+    outline-offset: 2px;
+}
+
+.chrono-mobile .chrono-mobile-timeline-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    color: var(--chrono-mobile-muted);
+}
+
+.chrono-mobile .chrono-mobile-timeline-title::after {
+    content: '';
+    flex: 1;
+    border-bottom: 1px solid var(--chrono-mobile-line);
+}
+
+.chrono-mobile .chrono-mobile-events {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.chrono-mobile .chrono-mobile-year {
+    position: relative;
+    display: block;
+    margin-bottom: 9px;
+    color: var(--chrono-mobile-accent);
+    font-size: 12px;
+    font-weight: 740;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+}
+
+.chrono-mobile .chrono-mobile-year::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    width: 7px;
+    height: 7px;
+    border: 1px solid var(--chrono-mobile-bg);
+    border-radius: 50%;
+    background: var(--chrono-mobile-accent);
+}
+
+.chrono-mobile .chrono-event-card {
+    position: relative;
+    z-index: auto;
+    width: 100%;
+    color: var(--chrono-mobile-ink);
+    box-shadow: none;
+    font-family: var(--ui-font);
+    touch-action: manipulation;
+}
+
+.chrono-mobile .chrono-event-card:hover,
+.chrono-mobile .chrono-event-card:focus-visible,
+.chrono-mobile .chrono-event-card.is-selected {
+    z-index: auto;
+    transform: none;
+    box-shadow: none;
+}
+
+.chrono-mobile .chrono-event-card:focus-visible {
+    outline: 2px solid var(--chrono-mobile-accent);
+    outline-offset: 2px;
+}
+
+.chrono-mobile .chrono-card-strip,
+.chrono-mobile .chrono-card-year {
+    display: none;
+}
+
+.chrono-mobile .chrono-card-media {
+    margin-left: 0;
+}
+
+.chrono-mobile .chrono-card-media img,
+.chrono-mobile .chrono-event-card:hover .chrono-card-media img,
+.chrono-mobile .chrono-event-card:focus-visible .chrono-card-media img {
+    filter: none;
+}
+
+.chrono-mobile .chrono-card-media.is-portrait::before {
+    background-position: center 37%;
+    filter: blur(16px) brightness(0.36) saturate(0.55);
+}
+
+.chrono-mobile .chrono-card-media.is-portrait img {
+    object-position: center;
+}
+
+.chrono-mobile .chrono-card-copy {
+    grid-template-rows: auto auto;
+    align-content: start;
+    gap: 5px;
+    background: transparent;
+}
+
+.chrono-mobile .chrono-card-title {
+    color: var(--chrono-mobile-ink);
+    font-weight: 760;
+    line-height: 1.4;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
+}
+
+.chrono-mobile .chrono-card-meta {
+    margin-top: 0;
+    color: var(--chrono-mobile-muted);
+    line-height: 1.35;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+    body.chronology-overview-active {
+        overflow: visible;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+    }
+
+    .chrono-return-button {
+        position: fixed;
+        right: max(16px, env(safe-area-inset-right));
+        bottom: max(16px, env(safe-area-inset-bottom));
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) {
+        height: auto;
+        overflow: visible;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) .stage-grid {
+        display: block;
+        overflow: visible;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) .ui-browser,
+    .single-stage.is-ui-browser:not(.is-ui-detail) .ui-browser-main {
+        position: static;
+        height: auto;
+    }
+
+    .chrono-mobile.is-mobile-portrait {
+        height: auto;
+        overflow: visible;
+    }
+
+    .is-mobile-portrait .chrono-mobile-rail {
+        padding: 20px var(--chrono-mobile-gutter, 20px) 76px;
+    }
+
+    .is-mobile-portrait .chrono-mobile-timeline {
+        margin-top: 21px;
+    }
+
+    .is-mobile-portrait .chrono-mobile-events {
+        margin-left: 4px;
+        padding-left: 15px;
+        border-left: 1px solid var(--chrono-mobile-axis);
+    }
+
+    .is-mobile-portrait .chrono-mobile-event {
+        padding-bottom: 21px;
+    }
+
+    .is-mobile-portrait :is(.chrono-mobile-event, .chrono-event-card) {
+        scroll-margin-top: var(--chrono-mobile-topbar-height);
+    }
+
+    .is-mobile-portrait .chrono-mobile-year::before {
+        top: 4px;
+        left: -19px;
+    }
+
+    .is-mobile-portrait .chrono-event-card {
+        grid-template-rows: 154px auto;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+    }
+
+    .is-mobile-portrait .chrono-card-media {
+        border: 1px solid var(--chrono-mobile-line);
+        border-radius: 3px;
+    }
+
+    .is-mobile-portrait .chrono-card-copy {
+        padding: 10px 0 0;
+    }
+
+    .is-mobile-portrait .chrono-card-title {
+        display: block;
+        overflow: visible;
+        font-size: 17px;
+    }
+
+    .is-mobile-portrait .chrono-card-meta {
+        font-size: 10px;
+    }
+}
+
+@media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+    .single-stage.is-ui-browser:not(.is-ui-detail) {
+        --chrono-mobile-topbar-height: 54px;
+        touch-action: pan-x pan-y;
+    }
+
+    .chrono-return-button {
+        order: 0;
+        margin-right: 6px;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) .chrono-return-button:not([hidden]) {
+        position: relative;
+        isolation: isolate;
+        border: 0;
+        background: transparent;
+    }
+
+    .chrono-return-button::after {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 5px 0;
+        border: 1px solid var(--chrono-mobile-axis);
+        border-radius: 5px;
+        background: var(--chrono-mobile-selected);
+    }
+
+    .chrono-return-button::before {
+        content: '←';
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) .stage-grid {
+        height: auto;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .chrono-mobile.is-mobile-landscape .chrono-mobile-rail {
+        --chrono-mobile-event-gap: 12px;
+        --chrono-mobile-rail-gutter: 18px;
+        --chrono-mobile-visible-cards: 3;
+        --chrono-mobile-event-width: calc(
+            (100vw - 2 * var(--chrono-mobile-rail-gutter) - (var(--chrono-mobile-visible-cards) - 1) * var(--chrono-mobile-event-gap)) /
+                var(--chrono-mobile-visible-cards)
+        );
+        display: flex;
+        width: 100%;
+        height: 100%;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-x: contain;
+        scroll-padding-left: var(--chrono-mobile-rail-gutter);
+        scrollbar-width: none;
+        touch-action: pan-x;
+    }
+
+    .is-mobile-landscape .chrono-mobile-rail::-webkit-scrollbar {
+        display: none;
+    }
+
+    .is-mobile-landscape .chrono-mobile-rail:focus-visible {
+        outline: 1px solid var(--chrono-mobile-accent);
+        outline-offset: -2px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-start {
+        flex: 0 0 clamp(270px, 36vw, 304px);
+        padding: 27px 15px 18px var(--chrono-mobile-rail-gutter);
+        border-right: 1px solid var(--chrono-mobile-line);
+    }
+
+    .is-mobile-landscape .chrono-mobile-title {
+        margin-bottom: 11px;
+        font-size: clamp(25px, 3.1vw, 30px);
+    }
+
+    .is-mobile-landscape .chrono-mobile-filter-heading {
+        min-height: var(--touch-target, 44px);
+    }
+
+    .is-mobile-landscape .chrono-storyline-strip {
+        gap: 6px;
+    }
+
+    .is-mobile-landscape .chrono-storyline-segment:not(.is-all) {
+        gap: 7px;
+        min-height: 61px;
+        padding: 6px 7px;
+    }
+
+    .is-mobile-landscape .chrono-storyline-segment strong {
+        font-size: 11.5px;
+        line-height: 1.38;
+    }
+
+    .is-mobile-landscape .chrono-storyline-dot {
+        width: 4px;
+        height: 14px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-timeline {
+        flex: 0 0 auto;
+        padding: 17px var(--chrono-mobile-rail-gutter) 18px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-timeline-title {
+        position: sticky;
+        left: var(--chrono-mobile-rail-gutter);
+        width: min(240px, 100%);
+        min-height: 23px;
+        color: var(--chrono-mobile-ink);
+        font-size: 13px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-events {
+        display: flex;
+        gap: var(--chrono-mobile-event-gap);
+    }
+
+    .is-mobile-landscape .chrono-mobile-event {
+        position: relative;
+        display: grid;
+        grid-template-rows: auto 1fr;
+        flex: 0 0 var(--chrono-mobile-event-width);
+        min-width: var(--chrono-mobile-event-width);
+    }
+
+    .is-mobile-landscape .chrono-mobile-event::before {
+        content: '';
+        position: absolute;
+        top: 8px;
+        left: 0;
+        right: calc(-1 * var(--chrono-mobile-event-gap));
+        border-top: 1px solid var(--chrono-mobile-axis);
+    }
+
+    .is-mobile-landscape .chrono-mobile-event:last-child::before {
+        right: 0;
+    }
+
+    .is-mobile-landscape .chrono-mobile-year {
+        margin-bottom: 8px;
+        padding: 17px 0 0 3px;
+        font-size: 11px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-year::before {
+        top: 4px;
+        left: 3px;
+        width: 9px;
+        height: 9px;
+        border: 2px solid var(--chrono-mobile-bg);
+        box-shadow: 0 0 0 1px var(--chrono-mobile-axis);
+    }
+
+    .is-mobile-landscape .chrono-event-card {
+        grid-template-rows: clamp(87px, 29dvh, 121px) auto;
+        min-height: 189px;
+        border: 1px solid var(--chrono-mobile-line);
+        border-radius: 5px;
+        background: var(--chrono-mobile-panel);
+    }
+
+    .is-mobile-landscape .chrono-card-copy {
+        padding: 8px 9px 9px;
+    }
+
+    .is-mobile-landscape .chrono-card-title {
+        font-size: clamp(12px, 1.65vw, 14px);
+    }
+
+    .is-mobile-landscape .chrono-card-meta {
+        font-size: 9.5px;
+    }
+}
+
+@media (min-width: 786px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+    .chrono-mobile.is-mobile-landscape .chrono-mobile-rail {
+        --chrono-mobile-visible-cards: 4;
+    }
+}
+
+@media (max-width: 1024px) and (max-height: 345px) and (orientation: landscape) {
+    .single-stage.is-ui-browser:not(.is-ui-detail) {
+        --chrono-mobile-topbar-height: 46px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-start {
+        padding-top: 14px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-title {
+        margin-bottom: 6px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-timeline {
+        padding-block: 10px;
+    }
+
+    .is-mobile-landscape .chrono-event-card {
+        min-height: 163px;
+    }
+}
+
+@media (max-width: 1024px) and (height < 320px) and (orientation: landscape) {
+    .is-mobile-landscape .chrono-mobile-start {
+        flex-basis: clamp(270px, calc(100vw - var(--chrono-mobile-event-width) - var(--chrono-mobile-rail-gutter)), 344px);
+        padding-block: 8px 10px;
+        padding-inline: 12px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-title {
+        margin-bottom: 4px;
+        font-size: 21px;
+    }
+
+    .is-mobile-landscape .chrono-storyline-segment:not(.is-all) {
+        min-height: var(--touch-target);
+        padding-block: 4px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-timeline {
+        padding-block: 7px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-timeline-title {
+        min-height: 18px;
+        margin-bottom: 8px;
+    }
+
+    .is-mobile-landscape .chrono-mobile-year {
+        margin-bottom: 6px;
+        padding-top: 14px;
+    }
+
+    .is-mobile-landscape .chrono-event-card {
+        grid-template-rows: clamp(52px, 25dvh, 84px) auto;
+        min-height: 0;
+    }
+
+    .is-mobile-landscape .chrono-card-copy {
+        padding-block: 6px 7px;
     }
 }
 
