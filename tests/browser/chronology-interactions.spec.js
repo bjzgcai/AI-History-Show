@@ -66,6 +66,29 @@ async function performTouchSwipe(page, options) {
     }
 }
 
+async function waitForScrollToSettle(page, timeout = 8000) {
+    // A tap dispatched while a touch swipe's momentum is still scrolling is
+    // treated as a scroll gesture, so Chromium suppresses the synthetic click.
+    // Wait for both the page and the mobile rail to stop moving before tapping.
+    await expect
+        .poll(
+            async () => {
+                const before = await page.evaluate(() => [
+                    window.scrollY,
+                    document.querySelector('.chrono-mobile-rail')?.scrollLeft ?? 0
+                ]);
+                await page.waitForTimeout(150);
+                const after = await page.evaluate(() => [
+                    window.scrollY,
+                    document.querySelector('.chrono-mobile-rail')?.scrollLeft ?? 0
+                ]);
+                return Math.max(Math.abs(after[0] - before[0]), Math.abs(after[1] - before[1]));
+            },
+            { timeout }
+        )
+        .toBeLessThan(1);
+}
+
 function getMaximumScrollOffset(page, axis) {
     return page.evaluate(async (direction) => {
         const sampleUntil = window.performance.now() + 250;
@@ -211,6 +234,7 @@ test('@mobile portrait scroll keeps the masthead and returns to the Story filter
     expect(Math.abs(await masthead.evaluate((element) => element.getBoundingClientRect().top))).toBeLessThanOrEqual(1);
     await expect(overview.locator('.chrono-storyline-strip')).not.toBeInViewport();
 
+    await waitForScrollToSettle(page);
     await returnButton.tap();
     await expect.poll(() => getMaximumScrollOffset(page, 'vertical')).toBeLessThan(2);
     await expect(returnButton).toBeHidden();
@@ -241,6 +265,7 @@ test('@mobile landscape swipe, return, rotation and detail navigation preserve t
     await expect(landscape.locator('.chrono-mobile-start')).not.toBeInViewport();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
+    await waitForScrollToSettle(page);
     await returnButton.tap();
     await expect.poll(() => getMaximumScrollOffset(page, 'horizontal')).toBeLessThan(2);
     await expect(returnButton).toBeHidden();
