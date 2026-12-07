@@ -49,25 +49,30 @@ const mobileRequirements = [
     },
     {
         pattern:
-            /\.chrono-storyline-subtitle\s*\{[\s\S]*?width:\s*0[\s\S]*?min-width:\s*100%[\s\S]*?text-overflow:\s*ellipsis[\s\S]*?@media\s*\(max-width:\s*1199px\)[\s\S]*?--chrono-storyline-height:\s*66px[\s\S]*?\.chrono-storyline-subtitle\s*\{[\s\S]*?font-size:\s*10px/,
+            /\.chrono-storyline-subtitle\s*\{[\s\S]*?width:\s*0[\s\S]*?min-width:\s*100%[\s\S]*?text-overflow:\s*ellipsis/,
         haystack: chronologySource,
-        message: 'storyline subtitles fill the title column without widening responsive filter items'
+        message: 'desktop storyline subtitles fill the title column without widening filter items'
     },
     {
         pattern:
-            /@media\s*\(max-width:\s*700px\) and \(max-height:\s*760px\)[\s\S]*?\.single-stage\.is-ui-browser:not\(\.is-ui-detail\)[\s\S]*?overflow:\s*visible[\s\S]*?\.stage-grid[\s\S]*?min-height:\s*700px/,
+            /@media\s*\(max-width:\s*700px\) and \(orientation:\s*portrait\)[\s\S]*?\.single-stage\.is-ui-browser:not\(\.is-ui-detail\) \.ui-browser-main\s*\{[\s\S]*?position:\s*static[\s\S]*?\.is-mobile-portrait \.chrono-mobile-events\s*\{[\s\S]*?border-left:/,
         haystack: chronologySource,
-        message: 'short portrait chronology pages grow vertically instead of clipping cards'
+        message: 'portrait chronology uses native page scrolling and a vertical event axis'
     },
     {
         pattern:
-            /@media\s*\(max-width:\s*932px\) and \(max-height:\s*600px\) and \(orientation:\s*landscape\)[\s\S]*?\.stage-grid[\s\S]*?min-height:\s*520px/,
+            /@media\s*\(max-width:\s*1024px\) and \(max-height:\s*500px\) and \(orientation:\s*landscape\)[\s\S]*?\.chrono-mobile\.is-mobile-landscape \.chrono-mobile-rail\s*\{[^}]*?overflow-x:\s*auto/,
         haystack: chronologySource,
-        message: 'short landscape chronology pages keep full cards visible'
+        message: 'short landscape chronology has a horizontal scroll rail'
+    },
+    {
+        pattern: /<div class="chrono-mobile-rail"[^\n]*\n\s*<section class="chrono-mobile-start">/,
+        haystack: chronologyScriptSource,
+        message: 'the story filters stay inside the mobile scroll rail'
     },
     {
         pattern:
-            /@media\s*\(min-height:\s*601px\) and \(max-height:\s*700px\) and \(max-width:\s*932px\) and \(orientation:\s*landscape\)[\s\S]*?\.stage-grid[\s\S]*?min-height:\s*560px/,
+            /@media\s*\(min-height:\s*601px\) and \(max-height:\s*700px\) and \(min-width:\s*701px\) and \(max-width:\s*932px\) and \(orientation:\s*landscape\)[\s\S]*?\.stage-grid[\s\S]*?min-height:\s*590px/,
         haystack: chronologySource,
         message: 'medium-height landscape chronology pages reserve enough room for both card rows'
     },
@@ -195,8 +200,8 @@ const mobileRequirements = [
     },
     {
         pattern:
-            /function pushUiDetailHistoryEntry\(\)[\s\S]*?isCurrentUiDetailHistoryEntry\(uiSelectedEventId\)[\s\S]*?replaceState\(getUiHistoryState\('overview'\)[\s\S]*?fromOverview: true/,
-        message: 'detail history entries are deduplicated and retain an overview return target'
+            /function pushUiDetailHistoryEntry\(\)[\s\S]*?isCurrentUiDetailHistoryEntry\(uiSelectedEventId\)[\s\S]*?const (\w+) = \{\s*overviewPosition:\s*uiOverviewPosition\s*\};[\s\S]*?replaceState\(\s*getUiHistoryState\('overview', '', \1\)[\s\S]*?getUiHistoryState\('detail', uiSelectedEventId, \{\s*\.\.\.\1,\s*fromOverview: true\s*\}\)/,
+        message: 'detail history entries are deduplicated and save the overview scroll position'
     },
     {
         pattern:
@@ -220,7 +225,7 @@ const mobileRequirements = [
     },
     {
         pattern:
-            /function isActive\(\)[\s\S]*?config\.isActive\(\)[\s\S]*?function render\(\)\s*\{[\s\S]*?if \(!isActive\(\)\) return;[\s\S]*?function handleResize\(\)[\s\S]*?if \(isActive\(\)\) render\(\)/,
+            /function isActive\(\)[\s\S]*?config\.isActive\(\)[\s\S]*?function render\([^)]*\)\s*\{\s*if \(!isActive\(\)\) return;[\s\S]*?function handleResize\(\)[\s\S]*?if \(!isActive\(\)\) return;[\s\S]*?render\(/,
         haystack: chronologyScriptSource,
         message: 'inactive chronology resize callbacks cannot overwrite the mobile detail view'
     },

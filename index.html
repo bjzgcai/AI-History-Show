@@ -2032,6 +2032,13 @@
             min-width: 0;
             display: block;
             padding-top: 0;
+            touch-action: manipulation;
+        }
+
+        .brand-lockup:focus-visible,
+        .storyline-context:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 3px;
         }
 
         .brand-image {
@@ -2084,6 +2091,13 @@
             font-weight: 700;
             line-height: 1.24;
             letter-spacing: 0;
+            text-decoration: underline;
+            text-underline-offset: 0.22em;
+            touch-action: manipulation;
+        }
+
+        .storyline-context:hover {
+            color: var(--accent);
         }
 
         .storyline-context-label {
@@ -2097,7 +2111,8 @@
             -webkit-line-clamp: 2;
         }
 
-        .single-stage.is-ui-browser.is-ui-detail .storyline-trigger {
+        .single-stage.is-ui-browser.is-ui-detail .storyline-trigger,
+        .single-stage.is-ui-browser.is-ui-detail .stage-kicker.is-duplicate-storyline {
             display: none;
         }
 
@@ -2105,7 +2120,7 @@
             display: flex;
             align-items: center;
             justify-content: flex-end;
-            width: min(620px, 48vw);
+            max-width: min(620px, 48vw);
             min-height: 48px;
             text-align: right;
         }
@@ -9003,20 +9018,20 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="shared/chronology-overview.css?v=20260903-image-contain">
+    <link rel="stylesheet" href="shared/chronology-overview.css?v=20261207-mobile-review">
 </head>
 <body>
     <div class="stage-viewport">
         <div class="single-stage is-ui-browser" id="singleStage">
             <header class="stage-topbar">
-                <div class="brand-lockup">
+                <a class="brand-lockup" id="homeLink" href="./" aria-label="返回首页">
                     <img
                         class="brand-image"
                         src="resources/images/ui/brand.png"
                         alt="北京中关村学院 × 中关村人工智能研究院"
                         draggable="false"
                     >
-                </div>
+                </a>
                 <div class="stage-kicker" id="categoryTrack">AI创世纪（20世纪50年代至70年代）</div>
                 <div class="topbar-actions">
                     <select class="storyline-select" id="storylineSelect" aria-label="Storyline" hidden></select>
@@ -9029,9 +9044,10 @@
                             <path d="m6 9 6 6 6-6"></path>
                         </svg>
                     </button>
-                    <div class="storyline-context" id="storylineContext" aria-live="polite">
+                    <a class="storyline-context" id="storylineContext">
                         <span class="storyline-context-label" id="storylineContextLabel"></span>
-                    </div>
+                    </a>
+                    <button class="chrono-return-button" id="chronoReturnToStorylines" type="button" hidden>回到故事线</button>
                     <button class="about-trigger" id="aboutTrigger" type="button" aria-haspopup="dialog" aria-controls="aboutModal">ABOUT</button>
                     <div class="mode-chip">
                         <span class="mode-chip-label" data-i18n="aiHistoryMode">人工智能历史</span>
@@ -9291,11 +9307,11 @@
     <script src="shared/storyline-routing.js"></script>
     <script src="shared/thumbnail-manifest.js"></script>
     <script src="shared/image-loading.js"></script>
-    <script src="shared/chronology-overview.js?v=20260804-storyline-scroll"></script>
+    <script src="shared/chronology-overview.js?v=20261207-mobile-review"></script>
     <script src="shared/event-media-selection.js"></script>
     <script src="milestones-data.js?v=20260803-storyline-metadata" onerror="_loadDefaultMilestones()"></script>
     <script src="shared/milestone-view.js"></script>
-    <script src="shared/swipe-navigation.js"></script>
+    <script src="shared/swipe-navigation.js?v=20261207-mobile-exhibition"></script>
     <script src="shared/umami-config.js"></script>
     <script src="shared/analytics-config.js"></script>
     <script src="shared/analytics.js"></script>
@@ -9318,7 +9334,7 @@
         const PORTRAIT_EDGE_NAV_MIN_Y = 90;
         const PORTRAIT_EDGE_NAV_TOLERANCE = 24;
         const PORTRAIT_EDGE_POINTER_SUPPRESSION_MS = 800;
-        const PORTRAIT_EDGE_IGNORE_SELECTOR = '.photo-viewer, .quiz-modal, .storyline-modal, .storyline-trigger, .about-modal, .about-trigger, .region-modal, iframe, .storyline-select, .ui-detail-image-stage, .ui-audio-player';
+        const PORTRAIT_EDGE_IGNORE_SELECTOR = '.photo-viewer, .quiz-modal, .storyline-modal, .storyline-trigger, .about-modal, .about-trigger, .region-modal, iframe, .storyline-select, .ui-detail-image-stage, .ui-audio-player, .chrono-mobile';
         const IDLE_AUTO_ADVANCE_MS = 5 * 60 * 1000;
         const MOBILE_GLOBE_PIXEL_RATIO_CAP = 1.5;
         const TABLET_GLOBE_PIXEL_RATIO_CAP = 1.75;
@@ -9578,6 +9594,7 @@
         let uiReturnHistoryFallbackTimer = 0;
         const UI_HISTORY_RETURN_FALLBACK_MS = 800;
         let chronologyOverview = null;
+        let uiOverviewPosition = null;
 
         let currentIndex = 0;
         const requestedUiMode = getRequestedUiMode();
@@ -9634,6 +9651,8 @@
         const refs = {
             viewport: document.querySelector('.stage-viewport'),
             stage: document.getElementById('singleStage'),
+            stageTopbar: document.querySelector('.stage-topbar'),
+            homeLink: document.getElementById('homeLink'),
             categoryTrack: document.getElementById('categoryTrack'),
             leftKicker: document.getElementById('leftKicker'),
             heroLocationName: document.getElementById('heroLocationName'),
@@ -9671,6 +9690,7 @@
             nextBtn: document.getElementById('nextBtn'),
             storylineSelect: document.getElementById('storylineSelect'),
             uiBackButton: document.getElementById('uiBackButton'),
+            chronoReturnToStorylines: document.getElementById('chronoReturnToStorylines'),
             storylineTrigger: document.getElementById('storylineTrigger'),
             storylineTriggerLabel: document.getElementById('storylineTriggerLabel'),
             storylineTriggerStatus: document.getElementById('storylineTriggerStatus'),
@@ -10272,6 +10292,17 @@
             return url;
         }
 
+        function buildUiOverviewLink(filterId = 'all') {
+            const url = buildUiBrowserUrl('overview');
+            url.searchParams.delete('storyline');
+            if (filterId === 'all') {
+                url.searchParams.delete(CHRONOLOGY_FILTER_PARAM);
+            } else {
+                url.searchParams.set(CHRONOLOGY_FILTER_PARAM, filterId);
+            }
+            return url;
+        }
+
         function getUiHistoryState(mode, eventId = '', options = {}) {
             return {
                 aiHistoryUi: {
@@ -10279,7 +10310,8 @@
                     storylineFilterId: chronologyFilterStorylineId,
                     mode,
                     eventId,
-                    fromOverview: mode === 'detail' && Boolean(options.fromOverview)
+                    fromOverview: mode === 'detail' && Boolean(options.fromOverview),
+                    overviewPosition: options.overviewPosition || null
                 }
             };
         }
@@ -10305,10 +10337,11 @@
             try {
                 if (isCurrentUiDetailHistoryEntry(uiSelectedEventId)) return;
                 const overviewUrl = buildUiBrowserUrl('overview');
-                window.history.replaceState(getUiHistoryState('overview'), '', overviewUrl);
+                const position = { overviewPosition: uiOverviewPosition };
+                window.history.replaceState(getUiHistoryState('overview', '', position), '', overviewUrl);
                 const url = buildUiBrowserUrl('detail', uiSelectedEventId);
                 window.history.pushState(
-                    getUiHistoryState('detail', uiSelectedEventId, { fromOverview: true }),
+                    getUiHistoryState('detail', uiSelectedEventId, { ...position, fromOverview: true }),
                     '',
                     url
                 );
@@ -10330,7 +10363,8 @@
                 const url = buildUiBrowserUrl('detail', uiSelectedEventId);
                 window.history.replaceState(
                     getUiHistoryState('detail', uiSelectedEventId, {
-                        fromOverview: Boolean(currentUiState && currentUiState.fromOverview)
+                        fromOverview: Boolean(currentUiState && currentUiState.fromOverview),
+                        overviewPosition: uiOverviewPosition
                     }),
                     '',
                     url
@@ -10344,18 +10378,18 @@
             const activeCount = activeOption ? getStorylineMilestones(activeOption.id).length : 0;
             const activeStatus = getStorylineStatus(activeOption, activeCount);
             const activeLabel = activeOption ? getStorylineLabel(activeOption) : tx('storylineSelector');
+            if (refs.homeLink) {
+                const homeLabel = uiText('Go to home', '返回首页');
+                refs.homeLink.href = buildUiOverviewLink();
+                refs.homeLink.setAttribute('aria-label', homeLabel);
+                refs.homeLink.title = homeLabel;
+            }
             if (refs.storylineTrigger) {
                 refs.storylineTrigger.setAttribute('aria-label', `${tx('storylineSelector')}: ${activeLabel} (${activeStatus})`);
                 refs.storylineTrigger.title = activeLabel;
                 if (refs.storylineTriggerLabel) refs.storylineTriggerLabel.textContent = activeLabel;
                 if (refs.storylineTriggerStatus) refs.storylineTriggerStatus.textContent = `(${activeStatus})`;
             }
-            if (refs.storylineContext) {
-                refs.storylineContext.setAttribute('aria-label', activeLabel);
-                refs.storylineContext.title = activeLabel;
-                if (refs.storylineContextLabel) refs.storylineContextLabel.textContent = activeLabel;
-            }
-
             if (refs.uiBackButton) {
                 const backLabel = uiText('Back', '返回');
                 refs.uiBackButton.textContent = backLabel;
@@ -13310,7 +13344,21 @@
 
         function renderHeader(vm) {
             const stageContext = extractStageContext(vm);
-            refs.categoryTrack.textContent = vm.category || vm.subtitle || stageContext.label || tx('aiHistory');
+            const categoryLabel = String(lx(vm.category) || lx(vm.subtitle) || stageContext.label || tx('aiHistory')).trim();
+            refs.categoryTrack.textContent = categoryLabel;
+
+            let duplicateStoryline = false;
+            if (refs.storylineContext && isUiBrowserActive() && uiBrowserMode === 'detail') {
+                const filterId = getChronologyFilterStorylineId(getMilestoneStorylineId(vm.raw));
+                const storyLabel = getStorylineLabel(getStorylineOption(getChronologyOptionStorylineId(filterId)));
+                const storyAction = uiText(`View ${storyLabel}`, `查看${storyLabel}`);
+                refs.storylineContext.href = buildUiOverviewLink(filterId);
+                refs.storylineContext.setAttribute('aria-label', storyAction);
+                refs.storylineContext.title = storyAction;
+                if (refs.storylineContextLabel) refs.storylineContextLabel.textContent = storyLabel;
+                duplicateStoryline = categoryLabel === storyLabel;
+            }
+            refs.categoryTrack.classList.toggle('is-duplicate-storyline', duplicateStoryline);
             refs.statusText.textContent = vm.title || tx('aiHistoryReview');
             refs.counterText.textContent = `${currentIndex + 1} / ${milestoneList.length}`;
             refs.prevBtn.disabled = currentIndex === 0 || milestoneList.length <= 1;
@@ -15647,7 +15695,9 @@
             uiSelectedEventId = '';
             uiDetailImageIndex = 0;
             renderPage(currentIndex);
-            resetPortraitScrollPosition();
+            if (!chronologyOverview || !chronologyOverview.restorePosition(uiOverviewPosition)) {
+                resetPortraitScrollPosition();
+            }
         }
 
         function clearUiReturnHistoryFallback() {
@@ -15675,6 +15725,7 @@
                 canReturnToUiOverviewWithHistory()
             ) {
                 uiReturnHistoryInProgress = true;
+                if (uiOverviewPosition) setChronologyFilterStorylineId(uiOverviewPosition.storylineId);
                 renderUiOverviewState();
                 clearUiReturnHistoryFallback();
                 uiReturnHistoryFallbackTimer = window.setTimeout(() => {
@@ -15695,6 +15746,9 @@
         function handleUiBrowserHistoryPop(event) {
             if (!isUiBrowserActive()) return;
             const uiState = event && event.state && event.state.aiHistoryUi ? event.state.aiHistoryUi : null;
+            const previousOverviewPosition = uiState?.mode === 'detail' && uiBrowserMode === 'overview'
+                ? chronologyOverview?.capturePosition()
+                : null;
             uiHistoryPopInProgress = true;
             try {
                 if (uiState && typeof uiState.storylineFilterId === 'string') {
@@ -15713,16 +15767,21 @@
                     const detailMilestones = getChronologyVisibleMilestones();
                     const nextIndex = findMilestoneIndexByEventId(uiState.eventId, detailMilestones);
                     if (nextIndex >= 0) {
+                        const returnPosition = uiState.fromOverview ? previousOverviewPosition : null;
+                        uiOverviewPosition = returnPosition || uiState.overviewPosition || null;
                         milestoneList = detailMilestones;
                         uiBrowserMode = 'detail';
                         uiSelectedEventId = uiState.eventId;
                         currentIndex = nextIndex;
                         uiDetailImageIndex = 0;
+                        if (returnPosition) replaceUiDetailHistoryEntry();
                         renderUiDetailFromSelection();
                         return;
                     }
                 }
-
+                if (uiState?.mode !== 'overview' || uiBrowserMode !== 'detail' || !uiOverviewPosition) {
+                    uiOverviewPosition = uiState?.overviewPosition || null;
+                }
                 renderUiOverviewState();
             } finally {
                 uiHistoryPopInProgress = false;
@@ -16236,6 +16295,7 @@
             const detailMilestones = getChronologyVisibleMilestones();
             const nextIndex = findMilestoneIndexByEventId(eventId, detailMilestones);
             if (nextIndex < 0) return;
+            uiOverviewPosition = chronologyOverview.capturePosition(eventId);
             milestoneList = detailMilestones;
             currentIndex = nextIndex;
             uiBrowserMode = 'detail';
@@ -16256,6 +16316,8 @@
             if (!chronologyOverview) {
                 chronologyOverview = window.ChronologyOverview.create(refs.uiBrowserMain, {
                     isActive: () => isUiBrowserActive() && uiBrowserMode === 'overview',
+                    header: refs.stageTopbar,
+                    returnButton: refs.chronoReturnToStorylines,
                     onOpenMilestone: openChronologyMilestone,
                     onFilterChange: (storylineId) => {
                         setChronologyFilterStorylineId(storylineId, { replaceHistory: true });
@@ -16384,6 +16446,8 @@
             const uiBrowserActive = isUiBrowserActive();
             if (uiBrowserActive) ensureUiSelection();
             const isChronologyOverview = uiBrowserActive && uiBrowserMode !== 'detail';
+            document.body.classList.toggle('chronology-overview-active', isChronologyOverview);
+            if (!isChronologyOverview && refs.chronoReturnToStorylines) refs.chronoReturnToStorylines.hidden = true;
             if (!uiBrowserActive || isChronologyOverview) clearUiDetailImageAutoplay();
             const vm = getVm(currentIndex);
             if (isChronologyOverview) {
@@ -17057,8 +17121,15 @@
                 window.history.scrollRestoration = 'manual';
             }
             if (isUiBrowserActive()) {
-                if (uiBrowserMode === 'detail') replaceUiDetailHistoryEntry();
-                else replaceUiLevelHistoryEntry();
+                if (uiBrowserMode === 'detail') {
+                    const entry = getCurrentUiHistoryState();
+                    if (entry?.mode === 'detail' && entry.eventId === uiSelectedEventId) {
+                        uiOverviewPosition = entry.overviewPosition || null;
+                    }
+                    replaceUiDetailHistoryEntry();
+                } else {
+                    replaceUiLevelHistoryEntry();
+                }
             }
             restartIdleAdvanceTimer();
         }

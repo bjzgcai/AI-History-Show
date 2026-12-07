@@ -1,5 +1,10 @@
 const { test, expect } = require('@playwright/test');
 
+test.beforeEach(async ({ page }) => {
+    // The overview and detail flows in this suite do not use the legacy globe.
+    await page.route('https://cdn.jsdelivr.net/npm/three@*/build/three.min.js', (route) => route.abort());
+});
+
 async function openChronology(page) {
     await page.goto('/index.html');
     const scroller = page.locator('.chrono-scroll');
@@ -61,6 +66,43 @@ async function performTouchSwipe(page, options) {
     }
 }
 
+async function waitForScrollToSettle(page, timeout = 8000) {
+    // A tap dispatched while a touch swipe's momentum is still scrolling is
+    // treated as a scroll gesture, so Chromium suppresses the synthetic click.
+    // Wait for both the page and the mobile rail to stop moving before tapping.
+    await expect
+        .poll(
+            async () => {
+                const before = await page.evaluate(() => [
+                    window.scrollY,
+                    document.querySelector('.chrono-mobile-rail')?.scrollLeft ?? 0
+                ]);
+                await page.waitForTimeout(150);
+                const after = await page.evaluate(() => [
+                    window.scrollY,
+                    document.querySelector('.chrono-mobile-rail')?.scrollLeft ?? 0
+                ]);
+                return Math.max(Math.abs(after[0] - before[0]), Math.abs(after[1] - before[1]));
+            },
+            { timeout }
+        )
+        .toBeLessThan(1);
+}
+
+function getMaximumScrollOffset(page, axis) {
+    return page.evaluate(async (direction) => {
+        const sampleUntil = window.performance.now() + 250;
+        let maximum = 0;
+        do {
+            const offset =
+                direction === 'horizontal' ? document.querySelector('.chrono-mobile-rail').scrollLeft : window.scrollY;
+            maximum = Math.max(maximum, Math.abs(offset));
+            await new Promise((resolve) => window.setTimeout(resolve, 16));
+        } while (window.performance.now() < sampleUntil);
+        return maximum;
+    }, axis);
+}
+
 test('@desktop desktop wheel and card drag follow the scaled timeline', async ({ page }) => {
     const scroller = await openChronology(page);
     const metrics = await scroller.evaluate((element) => {
@@ -112,54 +154,229 @@ test('@desktop desktop wheel and card drag follow the scaled timeline', async ({
     await expect(page).toHaveURL(new RegExp(`uiMode=detail&event=${otherCard.eventId}`));
 });
 
-test('@mobile mobile touch gestures keep vertical page and horizontal timeline scrolling', async ({ page }) => {
-    let scroller = await openChronology(page);
-    const initial = await scroller.evaluate((element) => {
-        element.scrollLeft = 1000;
-        window.scrollTo(0, 0);
-        const bounds = element.getBoundingClientRect();
-        return {
-            scrollLeft: element.scrollLeft,
-            scrollHeight: document.documentElement.scrollHeight,
-            viewportHeight: window.innerHeight,
-            centerX: bounds.x + bounds.width / 2,
-            startY: Math.min(window.innerHeight - 60, bounds.y + bounds.height / 2)
-        };
-    });
-    expect(initial.scrollHeight).toBeGreaterThan(initial.viewportHeight);
+test('@mobile all story filters fit on the first screen in portrait and landscape', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/index.html');
 
-    await performTouchSwipe(page, {
-        x: initial.centerX,
-        y: initial.startY,
-        yDistance: -250
-    });
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
-    expect(await scroller.evaluate((element) => element.scrollLeft)).toBe(initial.scrollLeft);
+    const storyFilter = page.locator('.chrono-mobile-start');
+    const buttons = storyFilter.locator('[data-filter-id]');
+    const viewports = [
+        { width: 320, height: 568 },
+        { width: 390, height: 680 },
+        { width: 500, height: 300 },
+        { width: 568, height: 320 },
+        { width: 844, height: 390 },
+        { width: 956, height: 440 }
+    ];
 
-    scroller = await openChronology(page);
-    const horizontal = await scroller.evaluate((element) => {
-        element.scrollLeft = 1000;
-        window.scrollTo(0, 0);
-        const bounds = element.getBoundingClientRect();
-        return {
-            startX: bounds.right - 48,
-            y: Math.min(window.innerHeight - 80, bounds.y + bounds.height / 2)
-        };
-    });
-    await performTouchSwipe(page, {
-        x: horizontal.startX,
-        y: horizontal.y,
-        xDistance: -250
-    });
-    await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(1200);
+    for (const { width, height } of viewports) {
+        await test.step(`${width}×${height}`, async () => {
+            await page.setViewportSize({ width, height });
+            const mode = width > height ? 'landscape' : 'portrait';
+            await expect(page.locator(`.chrono-mobile.is-mobile-${mode}`)).toBeVisible();
+            await expect(buttons).toHaveCount(5);
+
+            for (const locale of ['zh', 'en']) {
+                await page.evaluate((nextLocale) => window.I18n.setLocale(nextLocale), locale);
+                await page.evaluate(() => document.fonts.ready);
+                for (const button of await buttons.all()) {
+                    await expect(button).toBeInViewport({ ratio: 1 });
+                    const bounds = await button.boundingBox();
+                    const titleLines = await button.locator('strong').evaluate((element) => {
+                        const range = document.createRange();
+                        range.selectNodeContents(element);
+                        return [...range.getClientRects()].map((line) => line.toJSON());
+                    });
+                    expect(bounds.height).toBeGreaterThanOrEqual(44);
+                    expect(titleLines.length).toBeGreaterThan(0);
+                    for (const line of titleLines) {
+                        expect(line.top).toBeGreaterThanOrEqual(bounds.y - 1);
+                        expect(line.bottom).toBeLessThanOrEqual(bounds.y + bounds.height + 1);
+                        expect(line.left).toBeGreaterThanOrEqual(bounds.x - 1);
+                        expect(line.right).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+                    }
+                }
+                const aboutLines = await page.locator('#aboutTrigger').evaluate((button) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(button);
+                    return range.getClientRects().length;
+                });
+                expect(aboutLines).toBe(1);
+                if (mode === 'landscape') {
+                    await expect(page.locator('.chrono-event-card').first()).toBeInViewport({ ratio: 1 });
+                }
+            }
+        });
+    }
+
+    const lastStoryFilter = storyFilter.locator('[data-filter-id="deep-learning"]');
+    await lastStoryFilter.tap();
+    await expect(lastStoryFilter).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/storylineFilter=deep-learning/);
+});
+
+test('@mobile portrait scroll keeps the masthead and returns to the Story filters', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 680 });
+    await page.goto('/index.html');
+    const overview = page.locator('.chrono-mobile.is-mobile-portrait');
+    const returnButton = page.locator('#chronoReturnToStorylines');
+    const masthead = page.locator('.stage-topbar');
+    await expect(overview).toBeVisible();
+    await expect(returnButton).toBeHidden();
+
+    await performTouchSwipe(page, { x: 195, y: 590, yDistance: -280 });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(120);
+    await performTouchSwipe(page, { x: 195, y: 590, yDistance: -280 });
+    await expect(returnButton).toBeVisible();
+    await expect(masthead.locator('.brand-lockup')).toBeInViewport({ ratio: 1 });
+    await expect(masthead.getByText('EN', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(masthead.getByText('ABOUT', { exact: true })).toBeInViewport({ ratio: 1 });
+    expect(Math.abs(await masthead.evaluate((element) => element.getBoundingClientRect().top))).toBeLessThanOrEqual(1);
+    await expect(overview.locator('.chrono-storyline-strip')).not.toBeInViewport();
+
+    await waitForScrollToSettle(page);
+    await returnButton.tap();
+    await expect.poll(() => getMaximumScrollOffset(page, 'vertical')).toBeLessThan(2);
+    await expect(returnButton).toBeHidden();
+    await expect(overview.locator('.chrono-mobile-filter-title')).toBeFocused();
+    await expect(overview.locator('[data-filter-id="all"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('@mobile landscape swipe, return, rotation and detail navigation preserve the Story', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/index.html');
+    const landscape = page.locator('.chrono-mobile.is-mobile-landscape');
+    const rail = landscape.locator('.chrono-mobile-rail');
+    const gamesFilter = page.locator('[data-filter-id="gaming-ai"]');
+    const returnButton = page.locator('#chronoReturnToStorylines');
+    await expect(landscape).toBeVisible();
+    await gamesFilter.tap();
+    await expect(page).toHaveURL(/storylineFilter=gaming-ai/);
+    await expect(returnButton).toBeHidden();
+
+    await page.mouse.move(770, 240);
+    await page.mouse.wheel(0, 32);
+    await expect.poll(() => rail.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+    await rail.evaluate((element) => (element.scrollLeft = 0));
+
+    const firstCard = await landscape.locator('.chrono-event-card').first().elementHandle();
+    await performTouchSwipe(page, { x: 770, y: 240, xDistance: -550 });
+    await expect(returnButton).toBeVisible();
+    await expect(landscape.locator('.chrono-mobile-start')).not.toBeInViewport();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
-    scroller = await openChronology(page);
-    await scroller.evaluate((element) => {
-        element.scrollLeft = 1350;
+    await waitForScrollToSettle(page);
+    await returnButton.tap();
+    await expect.poll(() => getMaximumScrollOffset(page, 'horizontal')).toBeLessThan(2);
+    await expect(returnButton).toBeHidden();
+    await expect(gamesFilter).toHaveAttribute('aria-pressed', 'true');
+    expect(await firstCard.evaluate((element) => element.isConnected)).toBe(true);
+
+    const eventId = 'milestone-gaming-ai-1997-deep-blue';
+    const event = page.locator(`[data-event-id="${eventId}"]`);
+    await event.evaluate((element) => {
+        const rail = element.closest('.chrono-mobile-rail');
+        const card = element.getBoundingClientRect();
+        rail.scrollLeft += card.left - rail.getBoundingClientRect().left - 16;
     });
-    const card = await getVisibleCardPoint(scroller);
-    expect(card).not.toBeNull();
-    await page.touchscreen.tap(card.x, card.y);
-    await expect(page).toHaveURL(new RegExp(`uiMode=detail&event=${card.eventId}`));
+    await expect(event).toBeInViewport({ ratio: 0.8 });
+    await expect(landscape.locator('.chrono-mobile-start')).not.toBeInViewport();
+
+    await page.setViewportSize({ width: 390, height: 680 });
+    await expect(page.locator('.chrono-mobile.is-mobile-portrait')).toBeVisible();
+    await expect(gamesFilter).toHaveAttribute('aria-pressed', 'true');
+    await expect(event).toBeInViewport({ ratio: 0.6 });
+
+    await page.setViewportSize({ width: 956, height: 440 });
+    await expect(landscape).toBeVisible();
+    await expect(event).toBeInViewport({ ratio: 0.8 });
+    await event.tap();
+    await expect(page).toHaveURL(new RegExp(`uiMode=detail&event=${eventId}`));
+    await expect(returnButton).toBeHidden();
+    await page.reload();
+    await page.getByRole('button', { name: '返回', exact: true }).tap();
+    await expect(page).toHaveURL(/\/index\.html\?storylineFilter=gaming-ai$/);
+    await expect(gamesFilter).toHaveAttribute('aria-pressed', 'true');
+    await expect(event).toBeInViewport({ ratio: 0.8 });
+
+    const allFilter = page.locator('[data-filter-id="all"]');
+    await allFilter.tap();
+    await expect(page).toHaveURL(/\/index\.html$/);
+    const allAnchor = landscape.locator('.chrono-event-card').nth(12);
+    await allAnchor.evaluate((element) => {
+        const scroller = element.closest('.chrono-mobile-rail');
+        scroller.scrollLeft += element.getBoundingClientRect().left - scroller.getBoundingClientRect().left - 18;
+    });
+    await expect(allAnchor).toBeInViewport({ ratio: 0.8 });
+    await page.goForward();
+    await expect(page).toHaveURL(new RegExp(`uiMode=detail&event=${eventId}`));
+    await page.getByRole('button', { name: '返回', exact: true }).tap();
+    await expect(page).toHaveURL(/\/index\.html$/);
+    await expect(allFilter).toHaveAttribute('aria-pressed', 'true');
+    await expect(allAnchor).toBeInViewport({ ratio: 0.8 });
+});
+
+test('@desktop @mobile detail Back restores the previous filter and the logo opens all events', async ({ page }) => {
+    await page.goto('/index.html?storyline=gaming-ai');
+    const gamesFilter = page.locator('[data-filter-id="gaming-ai"]');
+    const eventCard = page.locator('[data-event-id="milestone-gaming-ai-1997-deep-blue"]');
+    await expect(gamesFilter).toHaveAttribute('aria-pressed', 'true');
+    await eventCard.click();
+
+    const storyLink = page.getByRole('link', { name: '查看AI 在棋牌与博弈论的演进' });
+    await expect(storyLink).toHaveAttribute('href', /\/index\.html\?storylineFilter=gaming-ai$/);
+    await page.getByRole('button', { name: '返回', exact: true }).click();
+    await expect(page).toHaveURL(/\/index\.html\?storyline=gaming-ai$/);
+    await expect(gamesFilter).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goForward();
+    await expect(storyLink).toBeVisible();
+    await page.getByRole('link', { name: '返回首页' }).click();
+    await expect(page).toHaveURL(/\/index\.html$/);
+    await expect(page.locator('[data-filter-id="all"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('@desktop @mobile detail Story opens the filter for the displayed event variant', async ({ page, isMobile }) => {
+    await page.goto('/index.html?storylineFilter=gaming-ai&uiMode=detail&event=milestone-1997-deep-blue');
+    const storyLink = page.getByRole('link', { name: '查看AI 顶尖成就图谱（BenchCouncil）' });
+    if (isMobile) {
+        await expect(page.locator('#categoryTrack')).toHaveText('BenchCouncil AI100 成就');
+        await expect(page.locator('#categoryTrack')).toBeVisible();
+        await storyLink.tap();
+    } else await storyLink.click();
+
+    await expect(page).toHaveURL(/\/index\.html\?storylineFilter=bench-council-ai100$/);
+    await expect(page.locator('[data-filter-id="bench-council-ai100"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-event-id="milestone-1997-deep-blue"]')).toBeVisible();
+});
+
+test('@mobile detail shows a single Story link when the category has the same name', async ({ page }) => {
+    await page.goto('/index.html?uiMode=detail&event=milestone-humanistic-cycle-ancient-hephaestus-automata');
+    const category = page.locator('#categoryTrack');
+    const storyLink = page.locator('#storylineContext');
+
+    for (const [locale, name] of [
+        ['zh', 'AI 的人文与情绪周期'],
+        ['en', 'Humanistic & Emotional Cycles of AI']
+    ]) {
+        await page.evaluate((nextLocale) => window.I18n.setLocale(nextLocale), locale);
+        await expect(storyLink).toHaveText(name);
+        await expect(storyLink).toBeVisible();
+        await expect(category).toHaveText(name);
+        await expect(category).toBeHidden();
+    }
+
+    await storyLink.tap();
+    await expect(page).toHaveURL(/\/index\.html\?storylineFilter=humanistic-cycle$/);
+    await expect(page.locator('[data-filter-id="humanistic-cycle"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('@mobile detail header uses localized labels when the shared view script is unavailable', async ({ page }) => {
+    await page.route('**/shared/milestone-view.js', (route) => route.abort());
+    await page.goto('/index.html?uiMode=detail&event=milestone-humanistic-cycle-ancient-hephaestus-automata');
+
+    await expect(page.getByRole('link', { name: '查看AI 的人文与情绪周期' })).toBeVisible();
+    await expect(page.locator('#categoryTrack')).toHaveText('AI 的人文与情绪周期');
+    await expect(page.locator('#categoryTrack')).toBeHidden();
+    await expect(page.locator('.ui-detail')).toBeVisible();
 });

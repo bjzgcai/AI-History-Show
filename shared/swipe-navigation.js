@@ -7,7 +7,9 @@
     const DEFAULT_IGNORE_SELECTOR = [
         '.photo-viewer',
         'button',
+        'a[href]',
         'iframe',
+        '.chrono-mobile-rail',
         '.timeline-track',
         '.timeline-block',
         '.branch-timeline',
