@@ -103,6 +103,27 @@ function getMaximumScrollOffset(page, axis) {
     }, axis);
 }
 
+async function getMobileMastheadLayout(masthead) {
+    const controls = ['.brand-image', '.topbar-language-toggle', '#aboutTrigger'];
+    for (const selector of controls) {
+        await expect(masthead.locator(selector)).toBeInViewport({ ratio: 1 });
+    }
+    return masthead.evaluate((header, selectors) => {
+        const bounds = header.getBoundingClientRect();
+        const styles = window.getComputedStyle(header);
+        return {
+            top: bounds.top,
+            height: bounds.height,
+            background: styles.backgroundColor,
+            divider: styles.borderBottomColor,
+            controls: selectors.map((selector) => {
+                const rect = header.querySelector(selector).getBoundingClientRect();
+                return { x: rect.x - bounds.x, y: rect.y - bounds.y, width: rect.width, height: rect.height };
+            })
+        };
+    }, controls);
+}
+
 test('@desktop desktop wheel and card drag follow the scaled timeline', async ({ page }) => {
     const scroller = await openChronology(page);
     const metrics = await scroller.evaluate((element) => {
@@ -242,6 +263,87 @@ test('@mobile portrait scroll keeps the masthead and returns to the Story filter
     await expect(overview.locator('[data-filter-id="all"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('@mobile the overview and detail share one masthead in portrait and both landscape sizes', async ({ page }) => {
+    const masthead = page.locator('.stage-topbar');
+    const storyLink = page.getByRole('link', { name: '查看AI 的人文与情绪周期' });
+    const viewports = [
+        { width: 390, height: 680, mastheadHeight: 66 },
+        { width: 844, height: 390, mastheadHeight: 54 },
+        { width: 520, height: 260, mastheadHeight: 46 }
+    ];
+
+    for (const { width, height, mastheadHeight } of viewports) {
+        await test.step(`${width}×${height}`, async () => {
+            await page.setViewportSize({ width, height });
+            await page.goto('/index.html');
+            await expect(page.locator('.chrono-mobile')).toBeVisible();
+            await page.evaluate(() => document.fonts.ready);
+            const overviewLayout = await getMobileMastheadLayout(masthead);
+            expect(overviewLayout.height).toBe(mastheadHeight);
+
+            await page.goto('/index.html?uiMode=detail&event=milestone-humanistic-cycle-ancient-hephaestus-automata');
+            await expect(storyLink).toBeInViewport({ ratio: 1 });
+            await expect(masthead.getByRole('link', { name: '查看AI 的人文与情绪周期' })).toHaveCount(0);
+            expect(await storyLink.evaluate((link) => Boolean(link.closest('.ui-detail-storyline')))).toBe(true);
+            await page.evaluate(() => document.fonts.ready);
+            expect(await getMobileMastheadLayout(masthead)).toEqual(overviewLayout);
+            const mastheadBottom = await masthead.evaluate((element) => element.getBoundingClientRect().bottom);
+            const storyTop = await storyLink.evaluate((element) => element.getBoundingClientRect().top);
+            expect(storyTop).toBeGreaterThanOrEqual(mastheadBottom - 1);
+
+            if (height > width) {
+                await page.evaluate(() => window.scrollTo(0, 300));
+                await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(66);
+                await expect
+                    .poll(() => masthead.evaluate((element) => Math.abs(element.getBoundingClientRect().top)))
+                    .toBeLessThanOrEqual(1);
+                await expect(masthead.locator('#homeLink')).toBeInViewport({ ratio: 1 });
+                await expect(masthead.getByText('EN', { exact: true })).toBeInViewport({ ratio: 1 });
+                await expect(masthead.getByText('ABOUT', { exact: true })).toBeInViewport({ ratio: 1 });
+                await masthead.locator('#languageToggle').focus();
+                await page.keyboard.press('Tab');
+                await expect(storyLink).toBeFocused();
+                await expect(storyLink).toBeInViewport({ ratio: 1 });
+            } else {
+                const [hero, image] = await page.locator('.ui-detail-left').evaluate((element) =>
+                    ['.ui-detail-hero', '.ui-detail-image-stage'].map((selector) => {
+                        const { top, left, right } = element.querySelector(selector).getBoundingClientRect();
+                        return { top, left, right };
+                    })
+                );
+                expect(image.left).toBeGreaterThan(hero.right);
+                expect(Math.abs(image.top - hero.top)).toBeLessThanOrEqual(1);
+            }
+        });
+    }
+});
+
+test('@mobile short landscape keeps event titles above the fixed audio player', async ({ page }) => {
+    for (const { width, height, event, english, name } of [
+        { width: 480, height: 240, event: 'milestone-1966-eliza', name: 'ELIZA' },
+        { width: 520, height: 260, event: 'milestone-1966-eliza', name: 'ELIZA' },
+        {
+            width: 520,
+            height: 260,
+            event: 'milestone-gaming-ai-2000s-alphacat',
+            english: true,
+            name: 'Chinese Chess Engines: Search and Learned Evaluation'
+        }
+    ]) {
+        await page.setViewportSize({ width, height });
+        await page.goto(`/index.html?uiMode=detail&event=${event}`);
+        if (english) await page.evaluate(() => window.I18n.setLocale('en'));
+        const title = page.locator('.ui-detail-title');
+        const audio = page.locator('#uiAudioPlayer');
+        await expect(title).toHaveText(name);
+        await expect(audio).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        const titleBottom = await title.evaluate((element) => element.getBoundingClientRect().bottom);
+        const audioTop = await audio.evaluate((element) => element.getBoundingClientRect().top);
+        expect(titleBottom).toBeLessThanOrEqual(audioTop);
+    }
+});
+
 test('@mobile landscape swipe, return, rotation and detail navigation preserve the Story', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/index.html');
@@ -337,13 +439,23 @@ test('@desktop @mobile detail Back restores the previous filter and the logo ope
 });
 
 test('@desktop @mobile detail Story opens the filter for the displayed event variant', async ({ page, isMobile }) => {
+    if (isMobile) await page.setViewportSize({ width: 520, height: 260 });
     await page.goto('/index.html?storylineFilter=gaming-ai&uiMode=detail&event=milestone-1997-deep-blue');
     const storyLink = page.getByRole('link', { name: '查看AI 顶尖成就图谱（BenchCouncil）' });
     if (isMobile) {
-        await expect(page.locator('#categoryTrack')).toHaveText('BenchCouncil AI100 成就');
-        await expect(page.locator('#categoryTrack')).toBeVisible();
-        await storyLink.tap();
-    } else await storyLink.click();
+        const category = page.locator('.ui-detail-category');
+        await expect(category).toHaveText('BenchCouncil AI100 成就');
+        await expect(category).toBeVisible();
+        await expect(page.locator('.ui-event-edge.is-prev')).toBeVisible();
+        const { height } = await storyLink.boundingBox();
+        await storyLink.tap({ position: { x: 2, y: height / 2 } });
+    } else {
+        await expect(
+            page.locator('.stage-topbar').getByRole('link', { name: '查看AI 顶尖成就图谱（BenchCouncil）' })
+        ).toBeVisible();
+        await expect(page.locator('.ui-detail-category')).toBeHidden();
+        await storyLink.click();
+    }
 
     await expect(page).toHaveURL(/\/index\.html\?storylineFilter=bench-council-ai100$/);
     await expect(page.locator('[data-filter-id="bench-council-ai100"]')).toHaveAttribute('aria-pressed', 'true');
@@ -352,21 +464,19 @@ test('@desktop @mobile detail Story opens the filter for the displayed event var
 
 test('@mobile detail shows a single Story link when the category has the same name', async ({ page }) => {
     await page.goto('/index.html?uiMode=detail&event=milestone-humanistic-cycle-ancient-hephaestus-automata');
-    const category = page.locator('#categoryTrack');
-    const storyLink = page.locator('#storylineContext');
+    const category = page.locator('.ui-detail-category');
 
-    for (const [locale, name] of [
-        ['zh', 'AI 的人文与情绪周期'],
-        ['en', 'Humanistic & Emotional Cycles of AI']
+    for (const [locale, name, action] of [
+        ['zh', 'AI 的人文与情绪周期', '查看'],
+        ['en', 'Humanistic & Emotional Cycles of AI', 'View ']
     ]) {
         await page.evaluate((nextLocale) => window.I18n.setLocale(nextLocale), locale);
-        await expect(storyLink).toHaveText(name);
-        await expect(storyLink).toBeVisible();
-        await expect(category).toHaveText(name);
+        await expect(page.getByRole('link', { name: action + name })).toContainText(name);
+        await expect(category).toHaveAttribute('hidden', '');
         await expect(category).toBeHidden();
     }
 
-    await storyLink.tap();
+    await page.getByRole('link', { name: 'View Humanistic & Emotional Cycles of AI' }).tap();
     await expect(page).toHaveURL(/\/index\.html\?storylineFilter=humanistic-cycle$/);
     await expect(page.locator('[data-filter-id="humanistic-cycle"]')).toHaveAttribute('aria-pressed', 'true');
 });
@@ -376,7 +486,6 @@ test('@mobile detail header uses localized labels when the shared view script is
     await page.goto('/index.html?uiMode=detail&event=milestone-humanistic-cycle-ancient-hephaestus-automata');
 
     await expect(page.getByRole('link', { name: '查看AI 的人文与情绪周期' })).toBeVisible();
-    await expect(page.locator('#categoryTrack')).toHaveText('AI 的人文与情绪周期');
-    await expect(page.locator('#categoryTrack')).toBeHidden();
+    await expect(page.locator('.ui-detail-category')).toBeHidden();
     await expect(page.locator('.ui-detail')).toBeVisible();
 });

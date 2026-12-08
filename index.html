@@ -9018,7 +9018,7 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="shared/chronology-overview.css?v=20261207-mobile-review">
+    <link rel="stylesheet" href="shared/chronology-overview.css?v=20261208-mobile-masthead-review">
 </head>
 <body>
     <div class="stage-viewport">
@@ -9054,6 +9054,7 @@
                     </div>
                 </div>
             </header>
+            <a class="ui-detail-storyline" id="uiDetailStoryline"><span></span></a>
             <div class="ui-audio-player" id="uiAudioPlayer" hidden>
                 <button class="ui-audio-player-play" id="uiAudioPlayerPlay" type="button" aria-label="播放音频讲解">
                     <span class="ui-audio-player-play-icon" aria-hidden="true"></span>
@@ -9695,7 +9696,7 @@
             storylineTriggerLabel: document.getElementById('storylineTriggerLabel'),
             storylineTriggerStatus: document.getElementById('storylineTriggerStatus'),
             storylineContext: document.getElementById('storylineContext'),
-            storylineContextLabel: document.getElementById('storylineContextLabel'),
+            uiDetailStoryline: document.getElementById('uiDetailStoryline'),
             storylineModal: document.getElementById('storylineModal'),
             storylineModalClose: document.getElementById('storylineModalClose'),
             storylineModalEyebrow: document.getElementById('storylineModalEyebrow'),
@@ -13342,23 +13343,34 @@
             }
         }
 
-        function renderHeader(vm) {
+        function getHeaderCategoryLabel(vm) {
             const stageContext = extractStageContext(vm);
-            const categoryLabel = String(lx(vm.category) || lx(vm.subtitle) || stageContext.label || tx('aiHistory')).trim();
-            refs.categoryTrack.textContent = categoryLabel;
+            return String(lx(vm.category) || lx(vm.subtitle) || stageContext.label || tx('aiHistory')).trim();
+        }
 
-            let duplicateStoryline = false;
-            if (refs.storylineContext && isUiBrowserActive() && uiBrowserMode === 'detail') {
-                const filterId = getChronologyFilterStorylineId(getMilestoneStorylineId(vm.raw));
-                const storyLabel = getStorylineLabel(getStorylineOption(getChronologyOptionStorylineId(filterId)));
-                const storyAction = uiText(`View ${storyLabel}`, `查看${storyLabel}`);
-                refs.storylineContext.href = buildUiOverviewLink(filterId);
-                refs.storylineContext.setAttribute('aria-label', storyAction);
-                refs.storylineContext.title = storyAction;
-                if (refs.storylineContextLabel) refs.storylineContextLabel.textContent = storyLabel;
-                duplicateStoryline = categoryLabel === storyLabel;
+        function renderUiDetailHeader(vm) {
+            const filterId = getChronologyFilterStorylineId(getMilestoneStorylineId(vm.raw));
+            const storyLabel = getStorylineLabel(getStorylineOption(getChronologyOptionStorylineId(filterId)));
+            const storyAction = uiText(`View ${storyLabel}`, `查看${storyLabel}`);
+            const storyUrl = buildUiOverviewLink(filterId).href;
+            for (const link of [refs.storylineContext, refs.uiDetailStoryline]) {
+                link.href = storyUrl;
+                link.setAttribute('aria-label', storyAction);
+                link.title = storyAction;
+                link.firstElementChild.textContent = storyLabel;
             }
-            refs.categoryTrack.classList.toggle('is-duplicate-storyline', duplicateStoryline);
+            const category = getHeaderCategoryLabel(vm);
+            const duplicateCategory = category === storyLabel;
+            refs.categoryTrack.textContent = category;
+            refs.categoryTrack.classList.toggle('is-duplicate-storyline', duplicateCategory);
+            return { category, duplicateCategory };
+        }
+
+        function renderHeader(vm) {
+            if (!isUiBrowserActive() || uiBrowserMode !== 'detail') {
+                refs.categoryTrack.textContent = getHeaderCategoryLabel(vm);
+                refs.categoryTrack.classList.remove('is-duplicate-storyline');
+            }
             refs.statusText.textContent = vm.title || tx('aiHistoryReview');
             refs.counterText.textContent = `${currentIndex + 1} / ${milestoneList.length}`;
             refs.prevBtn.disabled = currentIndex === 0 || milestoneList.length <= 1;
@@ -16193,6 +16205,7 @@
             clearUiDetailImageAutoplay();
             ensureUiSelection();
             const vm = getVm(currentIndex);
+            const { category, duplicateCategory } = renderUiDetailHeader(vm);
             const raw = vm.raw || {};
             const detailImages = getUiDetailImages(vm);
             const detailEventId = vm.id || raw.id || (milestoneList[currentIndex] && milestoneList[currentIndex].id) || '';
@@ -16238,6 +16251,7 @@
                     <section class="ui-detail-panel">
                         <div class="ui-detail-left">
                             <div class="ui-detail-hero">
+                                <p class="ui-detail-category"${duplicateCategory ? ' hidden' : ''}>${escapeHtml(category)}</p>
                                 <div class="ui-detail-topline">
                                     <div class="ui-detail-context">
                                         <div class="ui-detail-year${detailYearClass}">${formatDisplayYearMarkup(vm.year)}</div>
@@ -16446,7 +16460,7 @@
             const uiBrowserActive = isUiBrowserActive();
             if (uiBrowserActive) ensureUiSelection();
             const isChronologyOverview = uiBrowserActive && uiBrowserMode !== 'detail';
-            document.body.classList.toggle('chronology-overview-active', isChronologyOverview);
+            document.body.classList.toggle('ui-browser-active', uiBrowserActive);
             if (!isChronologyOverview && refs.chronoReturnToStorylines) refs.chronoReturnToStorylines.hidden = true;
             if (!uiBrowserActive || isChronologyOverview) clearUiDetailImageAutoplay();
             const vm = getVm(currentIndex);
