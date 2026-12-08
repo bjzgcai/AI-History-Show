@@ -913,7 +913,6 @@
 
     .single-stage.is-ui-browser > .stage-topbar .brand-image {
         width: 100%;
-        mix-blend-mode: screen;
     }
 
     .single-stage.is-ui-browser > .stage-topbar > .topbar-actions {
@@ -966,6 +965,7 @@
     .single-stage.is-ui-browser.is-ui-detail {
         --detail-inline-start: max(20px, env(safe-area-inset-left));
         --detail-inline-end: max(20px, env(safe-area-inset-right));
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto auto minmax(0, 1fr);
     }
 
@@ -982,7 +982,8 @@
         justify-self: start;
         align-items: center;
         gap: 8px;
-        min-width: 0;
+        inline-size: max-content;
+        max-inline-size: calc(100% - var(--detail-inline-start) - var(--detail-inline-end));
         min-height: var(--touch-target);
         margin: 2px var(--detail-inline-end) 8px var(--detail-inline-start);
         padding: 7px 6px 7px 3px;
@@ -991,7 +992,6 @@
         font-weight: 700;
         line-height: 1.5;
         text-decoration: none;
-        overflow-wrap: anywhere;
         scroll-margin-top: var(--chrono-mobile-topbar-height);
         touch-action: manipulation;
     }
@@ -1005,7 +1005,10 @@
         transform: rotate(45deg);
     }
 
-    .ui-detail-storyline span {
+    .ui-detail-storyline > span {
+        min-inline-size: 0;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
         text-decoration: underline;
         text-underline-offset: 4px;
         text-decoration-color: var(--chrono-mobile-axis);

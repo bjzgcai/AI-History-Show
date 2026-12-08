@@ -124,6 +124,29 @@ async function getMobileMastheadLayout(masthead) {
     }, controls);
 }
 
+function getStoryTextLayout(storyLink) {
+    return storyLink.locator(':scope > span').evaluate(async (label) => {
+        await document.fonts.ready;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+        const lineHeight = window.parseFloat(window.getComputedStyle(label).lineHeight);
+        const firstLineTop = rects[0]?.top ?? 0;
+        const bounds = label.getBoundingClientRect();
+        return {
+            lines: new Set(rects.map((rect) => Math.round((rect.top - firstLineTop) / lineHeight))).size,
+            textFits: rects.every(
+                (rect) =>
+                    rect.left >= bounds.left - 1 &&
+                    rect.right <= bounds.right + 1 &&
+                    rect.top >= bounds.top - 1 &&
+                    rect.bottom <= bounds.bottom + 1
+            ),
+            pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+        };
+    });
+}
+
 test('@desktop desktop wheel and card drag follow the scaled timeline', async ({ page }) => {
     const scroller = await openChronology(page);
     const metrics = await scroller.evaluate((element) => {
@@ -316,6 +339,29 @@ test('@mobile the overview and detail share one masthead in portrait and both la
             }
         });
     }
+
+    const logo = masthead.locator('.brand-image');
+    await expect(logo).toHaveAttribute('src', 'resources/images/ui/brand-transparent.png');
+    const alpha = await logo.evaluate(async (image) => {
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        return {
+            corners: [
+                pixels[3],
+                pixels[canvas.width * 4 - 1],
+                pixels[pixels.length - canvas.width * 4 + 3],
+                pixels.at(-1)
+            ],
+            hasVisibleArtwork: pixels.some((channel, index) => index % 4 === 3 && channel >= 200),
+            blendMode: window.getComputedStyle(image).mixBlendMode
+        };
+    });
+    expect(alpha).toEqual({ corners: [0, 0, 0, 0], hasVisibleArtwork: true, blendMode: 'normal' });
 });
 
 test('@mobile short landscape keeps event titles above the fixed audio player', async ({ page }) => {
@@ -463,6 +509,7 @@ test('@desktop @mobile detail Story opens the filter for the displayed event var
 });
 
 test('@mobile detail shows a single Story link when the category has the same name', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/index.html?uiMode=detail&event=milestone-humanistic-cycle-ancient-hephaestus-automata');
     const category = page.locator('.ui-detail-category');
 
@@ -471,7 +518,9 @@ test('@mobile detail shows a single Story link when the category has the same na
         ['en', 'Humanistic & Emotional Cycles of AI', 'View ']
     ]) {
         await page.evaluate((nextLocale) => window.I18n.setLocale(nextLocale), locale);
-        await expect(page.getByRole('link', { name: action + name })).toContainText(name);
+        const storyLink = page.getByRole('link', { name: action + name });
+        await expect(storyLink).toContainText(name);
+        expect(await getStoryTextLayout(storyLink)).toEqual({ lines: 1, textFits: true, pageFits: true });
         await expect(category).toHaveAttribute('hidden', '');
         await expect(category).toBeHidden();
     }
@@ -479,6 +528,48 @@ test('@mobile detail shows a single Story link when the category has the same na
     await page.getByRole('link', { name: 'View Humanistic & Emotional Cycles of AI' }).tap();
     await expect(page).toHaveURL(/\/index\.html\?storylineFilter=humanistic-cycle$/);
     await expect(page.locator('[data-filter-id="humanistic-cycle"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('@mobile a long detail Story wraps without clipping or overflowing the viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/index.html?uiMode=detail&event=milestone-1956-dartmouth');
+    await page.evaluate(() => window.I18n.setLocale('en'));
+    const name = 'The Rise, Retreat, and Revival of Connectionism: Seventy Years of AI';
+    const storyLink = page.getByRole('link', { name: `View ${name}` });
+    await expect(storyLink).toHaveText(name);
+    const layout = await getStoryTextLayout(storyLink);
+    expect(layout.lines).toBeGreaterThan(1);
+    expect(layout.textFits).toBe(true);
+    expect(layout.pageFits).toBe(true);
+});
+
+test('@mobile a wrapped Chinese detail Story keeps its final two characters together', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/index.html?uiMode=detail&event=milestone-humanistic-cycle-ancient-hephaestus-automata');
+    const storyLink = page.getByRole('link', { name: '查看AI 的人文与情绪周期' });
+    await expect(storyLink).toBeVisible();
+    await expect(page.locator('#storylineContext .no-orphan-tail')).toHaveText('周期');
+    const suffix = storyLink.locator('.no-orphan-tail');
+    await expect(suffix).toHaveText('周期');
+
+    const [penultimateTop, finalTop] = await suffix.evaluate(async (element) => {
+        await document.fonts.ready;
+        const text = element.firstChild;
+        const range = document.createRange();
+        const measureCharacter = (offset) => {
+            range.setStart(text, offset);
+            range.setEnd(text, offset + 1);
+            return range.getBoundingClientRect();
+        };
+        const finalIndex = text.length - 1;
+        const link = element.closest('a');
+        // Give the first line enough room for all but the last character.
+        link.style.maxInlineSize = `${link.getBoundingClientRect().width - measureCharacter(finalIndex).width / 2}px`;
+        return [measureCharacter(finalIndex - 1).top, measureCharacter(finalIndex).top];
+    });
+
+    expect(await getStoryTextLayout(storyLink)).toEqual({ lines: 2, textFits: true, pageFits: true });
+    expect(finalTop).toBe(penultimateTop);
 });
 
 test('@mobile detail header uses localized labels when the shared view script is unavailable', async ({ page }) => {
