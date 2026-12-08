@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const net = require('node:net');
+const { URL } = require('node:url');
 
 const HOST = '127.0.0.1';
 
@@ -74,7 +75,16 @@ async function validateStaticServer() {
 
     try {
         const index = await waitForHttp(`http://${HOST}:${port}/`);
-        assert.match(await index.text(), /AI\s*历史回顾展览|milestones-data/i);
+        const indexHtml = await index.text();
+        assert.match(indexHtml, /AI\s*历史回顾展览|milestones-data/i);
+
+        const logoSource = indexHtml.match(
+            /<img\s+class="brand-image"\s+src="(resources\/images\/ui\/[^"/]+\.png)"/
+        )?.[1];
+        assert.ok(logoSource, 'The presentation header should reference a local PNG logo');
+        const logo = await fetch(new URL(logoSource, index.url), { method: 'HEAD' });
+        assert.equal(logo.status, 200);
+        assert.equal(logo.headers.get('content-type'), 'image/png');
 
         const retiredDualEntry = await fetch(`http://${HOST}:${port}/dual-screen.html`);
         assert.equal(retiredDualEntry.status, 404);

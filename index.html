@@ -2045,8 +2045,6 @@
             display: block;
             width: 431px;
             height: auto;
-            opacity: 1;
-            filter: brightness(1.72) contrast(1.16);
             user-select: none;
             pointer-events: none;
         }
@@ -2107,6 +2105,7 @@
             overflow-wrap: anywhere;
             text-overflow: clip;
             white-space: normal;
+            text-wrap: balance;
             -webkit-box-orient: vertical;
             -webkit-line-clamp: 2;
         }
@@ -9018,7 +9017,7 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="shared/chronology-overview.css?v=20261208-mobile-masthead-review">
+    <link rel="stylesheet" href="shared/chronology-overview.css?v=20261208-mobile-story-wrap">
 </head>
 <body>
     <div class="stage-viewport">
@@ -9027,7 +9026,9 @@
                 <a class="brand-lockup" id="homeLink" href="./" aria-label="返回首页">
                     <img
                         class="brand-image"
-                        src="resources/images/ui/brand.png"
+                        src="resources/images/ui/brand-transparent.png"
+                        width="1262"
+                        height="135"
                         alt="北京中关村学院 × 中关村人工智能研究院"
                         draggable="false"
                     >
@@ -13353,11 +13354,12 @@
             const storyLabel = getStorylineLabel(getStorylineOption(getChronologyOptionStorylineId(filterId)));
             const storyAction = uiText(`View ${storyLabel}`, `查看${storyLabel}`);
             const storyUrl = buildUiOverviewLink(filterId).href;
+            const storyLabelHtml = escapeHtmlWithCjkTail(storyLabel);
             for (const link of [refs.storylineContext, refs.uiDetailStoryline]) {
                 link.href = storyUrl;
                 link.setAttribute('aria-label', storyAction);
                 link.title = storyAction;
-                link.firstElementChild.textContent = storyLabel;
+                link.firstElementChild.innerHTML = storyLabelHtml;
             }
             const category = getHeaderCategoryLabel(vm);
             const duplicateCategory = category === storyLabel;

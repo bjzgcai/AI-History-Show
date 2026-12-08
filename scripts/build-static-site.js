@@ -100,8 +100,8 @@ function validateBundle() {
         'Bundle is missing shared/umami-config.js'
     );
     assert.ok(
-        fs.existsSync(path.join(OUTPUT, 'resources', 'images', 'ui', 'brand.png')),
-        'Bundle is missing the brand image'
+        fs.existsSync(path.join(OUTPUT, 'resources', 'images', 'ui', 'brand-transparent.png')),
+        'Bundle is missing the transparent brand image'
     );
     for (const relativePath of RETIRED_RESOURCE_METADATA) {
         assert.equal(fs.existsSync(path.join(OUTPUT, relativePath)), false, `${relativePath} must not be published`);
