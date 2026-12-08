@@ -44,8 +44,22 @@ const mobileRequirements = [
     },
     {
         pattern:
-            /\.single-stage\.is-ui-browser\.is-ui-detail \.storyline-context\s*\{[\s\S]*?min-height:\s*var\(--touch-target\)[\s\S]*?font-size:\s*13px/,
-        message: 'the static detail storyline label remains readable in the mobile top bar'
+            /\.single-stage\.is-ui-browser\s*>\s*\.stage-topbar\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto/,
+        haystack: chronologySource,
+        message: 'phone overview and details use the same masthead row for the logo and controls'
+    },
+    {
+        pattern: /\.ui-detail-storyline\s*\{[^}]*min-height:\s*var\(--touch-target(?:,\s*44px)?\)/,
+        haystack: chronologySource,
+        message: 'the phone detail storyline link meets the shared touch target size'
+    },
+    {
+        pattern: /<\/header>\s*<a class="ui-detail-storyline" id="uiDetailStoryline">/,
+        message: 'the phone storyline link follows the masthead in document order'
+    },
+    {
+        pattern: /<div class="ui-detail-hero">\s*<p class="ui-detail-category"[^>]*>\$\{escapeHtml\(category\)\}<\/p>/,
+        message: 'the phone event category sits inside the detail hero'
     },
     {
         pattern:

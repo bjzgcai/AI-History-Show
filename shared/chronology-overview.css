@@ -862,14 +862,20 @@
     }
 }
 
-.chrono-return-button {
+.chrono-return-button,
+.ui-detail-storyline,
+.ui-detail-category {
     display: none;
 }
 
 /* Keep the phone layout queries in sync with chronology-overview.js. */
 @media (max-width: 700px) and (orientation: portrait),
     (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-    .single-stage.is-ui-browser:not(.is-ui-detail) {
+    body.ui-browser-active {
+        overflow: visible;
+    }
+
+    .single-stage.is-ui-browser {
         --chrono-mobile-bg: #131210;
         --chrono-mobile-panel: #201e1a;
         --chrono-mobile-line: #39342a;
@@ -884,7 +890,10 @@
         background: var(--chrono-mobile-bg);
     }
 
-    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar {
+    .single-stage.is-ui-browser > .stage-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
         grid-template-columns: minmax(0, 1fr) auto;
         align-items: center;
         gap: 10px;
@@ -894,17 +903,20 @@
         background: var(--chrono-mobile-bg);
     }
 
-    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar .brand-lockup {
+    .single-stage.is-ui-browser > .stage-topbar .brand-lockup {
+        display: flex;
+        align-items: center;
         width: min(100%, 254px);
+        min-height: var(--touch-target);
         padding: 0;
     }
 
-    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar .brand-image {
+    .single-stage.is-ui-browser > .stage-topbar .brand-image {
         width: 100%;
         mix-blend-mode: screen;
     }
 
-    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar > .topbar-actions {
+    .single-stage.is-ui-browser > .stage-topbar > .topbar-actions {
         display: flex;
         align-items: center;
         justify-self: end;
@@ -912,8 +924,9 @@
         gap: 0;
     }
 
-    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar :is(.topbar-language-toggle, .about-trigger) {
+    .single-stage.is-ui-browser > .stage-topbar :is(.topbar-language-toggle, .about-trigger) {
         width: auto;
+        max-width: none;
         min-width: var(--touch-target);
         min-height: var(--touch-target);
         padding: 0 7px;
@@ -925,12 +938,12 @@
         white-space: nowrap;
     }
 
-    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar .about-trigger {
+    .single-stage.is-ui-browser > .stage-topbar .about-trigger {
         position: relative;
         padding-inline: 9px;
     }
 
-    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar .about-trigger::before {
+    .single-stage.is-ui-browser > .stage-topbar .about-trigger::before {
         content: '';
         position: absolute;
         top: calc(50% - 6px);
@@ -939,10 +952,76 @@
         border-left: 1px solid var(--chrono-mobile-line);
     }
 
-    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar :is(.topbar-language-toggle, .about-trigger):focus-visible,
+    .single-stage.is-ui-browser > .stage-topbar :is(.brand-lockup, .topbar-language-toggle, .about-trigger):focus-visible,
+    .ui-detail-storyline:focus-visible,
     .chrono-return-button:focus-visible {
         outline: 2px solid var(--chrono-mobile-accent);
         outline-offset: -2px;
+    }
+
+    .single-stage.is-ui-browser.is-ui-detail > .stage-topbar :is(.stage-kicker, .storyline-context) {
+        display: none;
+    }
+
+    .single-stage.is-ui-browser.is-ui-detail {
+        --detail-inline-start: max(20px, env(safe-area-inset-left));
+        --detail-inline-end: max(20px, env(safe-area-inset-right));
+        grid-template-rows: auto auto minmax(0, 1fr);
+    }
+
+    .single-stage.is-ui-browser.is-ui-detail > .stage-grid {
+        padding-inline: var(--detail-inline-start) var(--detail-inline-end);
+        padding-bottom: max(76px, env(safe-area-inset-bottom));
+    }
+
+    .single-stage.is-ui-browser.is-ui-detail > .ui-detail-storyline {
+        position: relative;
+        /* Keep the leading edge tappable above the adjacent-event controls on short screens. */
+        z-index: 25;
+        display: flex;
+        justify-self: start;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        min-height: var(--touch-target);
+        margin: 2px var(--detail-inline-end) 8px var(--detail-inline-start);
+        padding: 7px 6px 7px 3px;
+        color: var(--chrono-mobile-accent);
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.5;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+        scroll-margin-top: var(--chrono-mobile-topbar-height);
+        touch-action: manipulation;
+    }
+
+    .ui-detail-storyline::before {
+        content: '';
+        flex: 0 0 7px;
+        height: 7px;
+        border-bottom: 1.5px solid;
+        border-left: 1.5px solid;
+        transform: rotate(45deg);
+    }
+
+    .ui-detail-storyline span {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        text-decoration-color: var(--chrono-mobile-axis);
+    }
+
+    .ui-detail-category:not([hidden]) {
+        display: block;
+        margin: 0;
+        color: var(--chrono-mobile-muted);
+        font-size: 11px;
+        font-weight: 550;
+        line-height: 1.4;
+    }
+
+    .single-stage.is-ui-browser.is-ui-detail .ui-detail-topline {
+        grid-row: auto;
     }
 
     .single-stage.is-ui-browser:not(.is-ui-detail) .chrono-return-button:not([hidden]) {
@@ -1235,16 +1314,6 @@
 }
 
 @media (max-width: 700px) and (orientation: portrait) {
-    body.chronology-overview-active {
-        overflow: visible;
-    }
-
-    .single-stage.is-ui-browser:not(.is-ui-detail) > .stage-topbar {
-        position: sticky;
-        top: 0;
-        z-index: 30;
-    }
-
     .chrono-return-button {
         position: fixed;
         right: max(16px, env(safe-area-inset-right));
@@ -1328,9 +1397,54 @@
 }
 
 @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-    .single-stage.is-ui-browser:not(.is-ui-detail) {
+    .single-stage.is-ui-browser {
         --chrono-mobile-topbar-height: 54px;
+    }
+
+    .single-stage.is-ui-browser:not(.is-ui-detail) {
         touch-action: pan-x pan-y;
+    }
+
+    .ui-detail-panel {
+        padding: 12px 14px;
+    }
+
+    .ui-detail-left {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+    }
+
+    .ui-detail-hero:only-child {
+        grid-column: 1 / -1;
+    }
+
+    :is(.ui-detail-hero, .ui-detail-topline, .ui-detail-context) {
+        gap: 6px;
+    }
+
+    .ui-detail-year,
+    .ui-detail-year.is-multiline {
+        font-size: clamp(34px, 5.5vw, 46px);
+    }
+
+    .ui-detail-year .year-era-prefix,
+    .ui-detail-place {
+        font-size: clamp(14px, 2.3vw, 19px);
+    }
+
+    .ui-detail-title {
+        font-size: clamp(20px, 3vw, 26px);
+    }
+
+    .ui-detail-image {
+        grid-template-rows: auto auto;
+        margin-top: 0;
+    }
+
+    .ui-detail-image-stage {
+        min-height: 0;
+        height: clamp(108px, 42dvh, 184px);
+        aspect-ratio: auto;
     }
 
     .chrono-return-button {
@@ -1511,8 +1625,49 @@
 }
 
 @media (max-width: 1024px) and (max-height: 345px) and (orientation: landscape) {
-    .single-stage.is-ui-browser:not(.is-ui-detail) {
+    .single-stage.is-ui-browser {
         --chrono-mobile-topbar-height: 46px;
+    }
+
+    .single-stage.is-ui-browser.is-ui-detail > .ui-detail-storyline {
+        margin-block: 0 2px;
+    }
+
+    .ui-detail-panel {
+        padding-block: 8px;
+    }
+
+    :is(.ui-detail-hero, .ui-detail-topline) {
+        gap: 4px;
+    }
+
+    .ui-detail-topline {
+        order: -1;
+    }
+
+    .ui-detail-context {
+        grid-template-columns: fit-content(55%) minmax(0, 1fr);
+        align-items: center;
+    }
+
+    .ui-detail-year,
+    .ui-detail-year.is-multiline {
+        font-size: clamp(22px, 4.8vw, 32px);
+        line-height: 1;
+    }
+
+    .ui-detail-year .year-era-prefix {
+        font-size: 0.53em;
+    }
+
+    .ui-detail-place {
+        font-size: clamp(12px, 2.8vw, 15px);
+        line-height: 1.25;
+    }
+
+    .ui-detail-title {
+        font-size: clamp(17px, 3.8vw, 21px);
+        line-height: 1.2;
     }
 
     .is-mobile-landscape .chrono-mobile-start {
@@ -1529,6 +1684,16 @@
 
     .is-mobile-landscape .chrono-event-card {
         min-height: 163px;
+    }
+}
+
+@media (max-width: 1024px) and (max-height: 280px) and (orientation: landscape) {
+    .ui-detail-heading {
+        order: -1;
+    }
+
+    .ui-detail-context {
+        grid-row: auto;
     }
 }
 
