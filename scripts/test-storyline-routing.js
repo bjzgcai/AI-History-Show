@@ -459,11 +459,13 @@ assert.doesNotMatch(
     /\.chrono-storyline-subtitle\s*\{[^}]*max-width/,
     'storyline subtitles should not truncate before the available content width is exhausted'
 );
+assert.match(indexHtml, /<title>AI History Show<\/title>/, 'the static HTML should expose the English exhibition name');
 assert.match(
     indexHtml,
-    /renderTimeline\(vm\);[\s\S]*?isUiBrowserActive\(\) && uiBrowserMode !== 'detail'[\s\S]*?document\.title = `\$\{tx\('appTitleSingle'\)\} - \$\{getStorylineLabel\(getActiveStorylineOption\(\)\)/,
-    'the chronology overview should use its storyline title instead of retaining the last event title'
+    /<meta property="og:title" content="AI History Show">/,
+    'the share preview should use the English exhibition name'
 );
+assert.doesNotMatch(indexHtml, /document\.title\s*=/, 'exhibition navigation should keep the fixed browser title');
 assert.match(
     indexHtml,
     /id: 'gaming-ai',[\s\S]*?layout: 'ui-browser'/,

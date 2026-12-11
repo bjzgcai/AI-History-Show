@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI 历史回顾展览</title>
+    <title>AI History Show</title>
+    <meta property="og:title" content="AI History Show">
     <link
         rel="preload"
         href="public/fonts/source-han-sans/SourceHanSansSC-VF.woff2"
@@ -16513,7 +16514,6 @@
                 resetOrbitOverlay();
                 resetInlineMedia();
                 renderBranchTimelinePage();
-                document.title = `${tx('appTitleSingle')} - ${getStorylineLabel(getActiveStorylineOption()) || vm.title}`;
                 return;
             }
             renderHeader(vm);
@@ -16536,11 +16536,6 @@
                 bindPhotoClicks();
             }
             renderTimeline(vm);
-            if (isUiBrowserActive() && uiBrowserMode !== 'detail') {
-                document.title = `${tx('appTitleSingle')} - ${getStorylineLabel(getActiveStorylineOption()) || uiText('AI History', '人工智能历史')}`;
-            } else {
-                document.title = `${tx('appTitleSingle')} - ${formatDisplayYear(vm.year)} ${vm.title}`;
-            }
         }
 
         function isPortraitStackLayout() {
