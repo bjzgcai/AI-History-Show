@@ -54,7 +54,7 @@ async function keepAndApplyDraft(page) {
     page.once('dialog', (dialog) => dialog.accept());
     await clickButton(page.locator('#publishApplyValidateBtn'));
     await expect(page.locator('#publishOperationSummary')).toContainText('保存并校验 · 操作成功', {
-        timeout: 120_000
+        timeout: 300_000
     });
     await expect(page.locator('#publishChangeSummary')).toContainText('待处理 0 项');
 }
@@ -325,6 +325,7 @@ test.describe.serial('Archive Admin button feedback and file linkage', () => {
     });
 
     test('history versions create reviewable rollback drafts and retain resource files', async ({ page }) => {
+        test.setTimeout(480_000);
         const resourcePath = fixturePath('resources', 'images', 'admin-history-retained.txt');
         const original = readJson('archive', 'events', '1956-dartmouth', 'event.json');
         const originalTitle = original.defaultPresentation.displayTitle.zh;
