@@ -518,6 +518,7 @@ test('@mobile detail shows a single Story link when the category has the same na
         ['en', 'Humanistic & Emotional Cycles of AI', 'View ']
     ]) {
         await page.evaluate((nextLocale) => window.I18n.setLocale(nextLocale), locale);
+        await expect(page).toHaveTitle('AI History Show');
         const storyLink = page.getByRole('link', { name: action + name });
         await expect(storyLink).toContainText(name);
         expect(await getStoryTextLayout(storyLink)).toEqual({ lines: 1, textFits: true, pageFits: true });
@@ -528,6 +529,7 @@ test('@mobile detail shows a single Story link when the category has the same na
     await page.getByRole('link', { name: 'View Humanistic & Emotional Cycles of AI' }).tap();
     await expect(page).toHaveURL(/\/index\.html\?storylineFilter=humanistic-cycle$/);
     await expect(page.locator('[data-filter-id="humanistic-cycle"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveTitle('AI History Show');
 });
 
 test('@mobile a long detail Story wraps without clipping or overflowing the viewport', async ({ page }) => {

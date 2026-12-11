@@ -5,8 +5,6 @@
         storageKey: 'ai-history-locale',
         dictionary: {
             en: {
-                appTitleSingle: 'AI History Exhibition - Single Screen',
-                appTitleDual: 'AI History Exhibition - Dual Screen',
                 aiHistory: 'AI History',
                 aiHistoryMode: 'AI HISTORY',
                 aiHistoryReview: 'AI History Exhibition',
@@ -69,8 +67,6 @@
                 readPaper: 'Read Paper'
             },
             zh: {
-                appTitleSingle: 'AI 历史回顾展览 - 单屏模式',
-                appTitleDual: 'AI 历史回顾展览 - 双屏模式',
                 aiHistory: 'AI 历史',
                 aiHistoryMode: '人工智能历史',
                 aiHistoryReview: 'AI 历史回顾',
